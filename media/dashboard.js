@@ -44,7 +44,34 @@
   function resolvedTheme() {
     const explicit = document.documentElement.getAttribute('data-theme');
     if (explicit === 'light' || explicit === 'dark') return explicit;
+    if (
+      document.body &&
+      document.body.classList &&
+      typeof document.body.classList.contains === 'function' &&
+      (document.body.classList.contains('vscode-light') || document.body.classList.contains('vscode-high-contrast-light'))
+    ) {
+      return 'light';
+    }
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+
+  function syncThemeButton() {
+    const current = resolvedTheme();
+    const btn = document.getElementById('btn-theme');
+    if (!btn) return;
+    const next = current === 'light' ? 'dark' : 'light';
+    btn.setAttribute('aria-label', 'Switch to ' + next + ' theme');
+    btn.setAttribute('title', 'Switch to ' + next + ' theme (T)');
+    const sun = btn.querySelector('.theme-icon--sun');
+    const moon = btn.querySelector('.theme-icon--moon');
+    if (sun) {
+      if (current === 'light') sun.setAttribute('hidden', '');
+      else sun.removeAttribute('hidden');
+    }
+    if (moon) {
+      if (current !== 'light') moon.setAttribute('hidden', '');
+      else moon.removeAttribute('hidden');
+    }
   }
 
   function applyTheme(mode) {
@@ -55,23 +82,7 @@
       document.documentElement.removeAttribute('data-theme');
       try { localStorage.removeItem(THEME_STORAGE_KEY); } catch (_) {}
     }
-    const current = resolvedTheme();
-    const btn = document.getElementById('btn-theme');
-    if (btn) {
-      const next = current === 'light' ? 'dark' : 'light';
-      btn.setAttribute('aria-label', 'Switch to ' + next + ' theme');
-      btn.setAttribute('title', 'Switch to ' + next + ' theme (T)');
-      const sun = btn.querySelector('.theme-icon--sun');
-      const moon = btn.querySelector('.theme-icon--moon');
-      if (sun) {
-        if (current === 'light') sun.setAttribute('hidden', '');
-        else sun.removeAttribute('hidden');
-      }
-      if (moon) {
-        if (current !== 'light') moon.setAttribute('hidden', '');
-        else moon.removeAttribute('hidden');
-      }
-    }
+    syncThemeButton();
   }
 
   function toggleTheme() {
@@ -84,6 +95,11 @@
     applyTheme(saved === 'light' || saved === 'dark' ? saved : null);
     const btn = document.getElementById('btn-theme');
     if (btn) btn.addEventListener('click', toggleTheme);
+    if (typeof MutationObserver === 'function') {
+      try {
+        new MutationObserver(syncThemeButton).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      } catch (_) {}
+    }
     if (typeof URLSearchParams === 'function' && new URLSearchParams(location.search).get('panel') === '1') {
       document.body.setAttribute('data-panel', '1');
       const closeBtn = document.getElementById('btn-close-panel');
@@ -365,6 +381,11 @@
     } else if (event.key === 't' || event.key === 'T') {
       event.preventDefault();
       toggleTheme();
+    } else if (event.key === '/') {
+      event.preventDefault();
+      selectTab('sessions');
+      const input = document.getElementById('threads-search');
+      if (input && typeof input.focus === 'function') input.focus();
     } else if (event.key >= '1' && event.key <= '4') {
       const targetTab = TABS[Number(event.key) - 1];
       if (targetTab) selectTab(targetTab);
@@ -521,9 +542,30 @@
 
   // ------------------------------------------------------------------ render
 
-  setInterval(function () {
-    if (state.snapshot && !document.hidden && (state.tab === 'overview' || state.tab === 'models')) renderActivePane();
-  }, 1000);
+  let lastQuotaStatus = null;
+
+  function tickLiveTimestamps() {
+    if (!state.snapshot || document.hidden) return;
+    const activePane = panes[state.tab];
+    if (activePane && typeof activePane.querySelectorAll === 'function') {
+      activePane.querySelectorAll('[data-countdown-iso]').forEach(function (node) {
+        const iso = node.getAttribute('data-countdown-iso');
+        if (iso) node.textContent = fmtCountdown(iso);
+      });
+      activePane.querySelectorAll('[data-age-iso]').forEach(function (node) {
+        const iso = node.getAttribute('data-age-iso');
+        if (iso) node.textContent = fmtAge(iso);
+      });
+    }
+    const q = quotaView(state.snapshot);
+    const nextStatus = q ? q.status : null;
+    if (nextStatus !== lastQuotaStatus && (state.tab === 'overview' || state.tab === 'models')) {
+      lastQuotaStatus = nextStatus;
+      renderActivePane();
+    }
+  }
+
+  setInterval(tickLiveTimestamps, 5000);
 
   window.addEventListener('message', function (event) {
     const message = event.data;
@@ -567,6 +609,8 @@
       return;
     }
     state.rendered.set(state.tab, signature);
+    const currentQuota = quotaView(snapshot);
+    lastQuotaStatus = currentQuota ? currentQuota.status : null;
 
     const active = document.activeElement;
     const focusedId = active && pane.contains(active) ? active.id : null;
@@ -604,7 +648,7 @@
     }
     if (tab === 'models') {
       return [
-        quotaView(snapshot), Math.floor(Date.now() / 60000),
+        quotaView(snapshot),
         snapshot.composerModelName,
         snapshot.models.map(function (m) { return [m.modelId, m.quotaPercent, m.weeklyPercent, m.active, m.quotaGroup]; }),
       ];
@@ -615,14 +659,14 @@
       snapshot.appUpdate,
       state.confirmRelaunch,
       state.relaunchPending,
-      quotaView(snapshot), Math.floor(Date.now() / 60000),
+      quotaView(snapshot),
       snapshot.lastError,
       snapshot.stale,
       snapshot.pinnedConversationId,
       snapshot.composerModelName,
       snapshot.activeQuotaGroupId,
       snapshot.conversation ? [snapshot.conversation.id, snapshot.conversation.stepCount, snapshot.conversation.compressed, snapshot.conversation.modelId, snapshot.conversation.modelName, snapshot.conversation.selectedModelId, snapshot.conversation.selectedModelName] : null,
-      snapshot.conversation && snapshot.conversation.usage ? [snapshot.conversation.usage.used, snapshot.conversation.usage.source, snapshot.conversation.usage.tokPerSec] : null,
+      snapshot.conversation && snapshot.conversation.usage ? [snapshot.conversation.usage.used, snapshot.conversation.usage.source, snapshot.conversation.usage.tokPerSec, snapshot.conversation.usage.estimatedTurnsLeft] : null,
       (snapshot.instances || []).map(function (i) { return [i.backend.id, i.status, i.viewState, i.composerModelName, i.conversation && i.conversation.id, i.conversation && i.conversation.stepCount, i.conversation && i.conversation.usage && i.conversation.usage.percent]; }),
       snapshot.account,
       snapshot.usage.todayTokens,
@@ -893,10 +937,21 @@
     const ruler = el('div', { className: 'ruler', attrs: { role: 'progressbar', 'aria-valuenow': String(Math.round(pctRatio)), 'aria-valuemin': '0', 'aria-valuemax': '100' } }, rulerChildren);
 
     const rulerMeta = el('div', { className: 'ruler-meta' }, [
-      el('span', {}, [
+      el('span', { className: 'ruler-meta__left' }, [
         usage.remaining === null
           ? document.createTextNode('Capacity unknown')
           : el('span', {}, [el('strong', { text: fmtTokens(usage.remaining) }), document.createTextNode(' remaining')]),
+        typeof usage.estimatedTurnsLeft === 'number'
+          ? el('span', {
+              className: 'headroom-pill',
+              text: '~' + usage.estimatedTurnsLeft + (usage.estimatedTurnsLeft === 1 ? ' turn left' : ' turns left'),
+              attrs: {
+                title: usage.avgDeltaPerTurn
+                  ? 'Estimated from ~' + fmtTokens(usage.avgDeltaPerTurn) + ' tokens/turn recent context growth'
+                  : 'Estimated turns remaining before context fills',
+              },
+            })
+          : null,
       ]),
       el('span', {}, [
         document.createTextNode('Warning '),
@@ -1013,7 +1068,9 @@
             el('div', { className: 'quota-row' }, [
               el('span', { className: 'quota-row__label', text: window === '5h' ? '5-hour' : 'Weekly' }),
               el('span', { className: 'quota-row__meta' }, [
-                available && bucket.resetsAt ? el('span', { className: 'quota-reset', text: fmtCountdown(bucket.resetsAt) }) : null,
+                available && bucket.resetsAt
+                  ? el('span', { className: 'quota-reset', text: fmtCountdown(bucket.resetsAt), attrs: { 'data-countdown-iso': bucket.resetsAt } })
+                  : null,
                 el('strong', { text: available ? (quota.status === 'cached' ? '~' : '') + fmtPercent(pct) : '—' }),
               ]),
             ]),
@@ -1213,8 +1270,11 @@
     if (usage && usage.cacheCreate > 0) facts.push(fact('Cache write', fmtExact(usage.cacheCreate)));
     facts.push(fact('Output', usage ? fmtExact(usage.output) : '—'));
     facts.push(fact('Output speed', usage && usage.tokPerSec > 0 ? fmtRate(usage.tokPerSec) : '—'));
+    if (usage && typeof usage.avgDeltaPerTurn === 'number' && usage.avgDeltaPerTurn > 0) {
+      facts.push(fact('Avg turn growth', '+' + fmtTokens(usage.avgDeltaPerTurn) + ' / turn'));
+    }
     facts.push(fact('Capacity', usage && usage.capacity !== null ? fmtExact(usage.capacity) : 'Unknown'));
-    facts.push(fact('Last activity', fmtAge(conversation.lastModified)));
+    facts.push(fact('Last activity', fmtAge(conversation.lastModified), conversation.lastModified ? { 'data-age-iso': conversation.lastModified } : null));
     facts.push(fact('Backend', snapshot.backend ? backendLabel(snapshot.backend.app) + ' · :' + snapshot.backend.port : '—'));
     if (conversation.imageSteps > 0) facts.push(fact('Image steps', String(conversation.imageSteps)));
 
@@ -1223,10 +1283,10 @@
     return el('div', { className: 'ledger' }, facts);
   }
 
-  function fact(label, value) {
+  function fact(label, value, valueAttrs) {
     return el('div', { className: 'fact' }, [
       el('div', { className: 'fact__label', text: label }),
-      el('div', { className: 'fact__value', text: value }),
+      el('div', { className: 'fact__value', text: value, attrs: valueAttrs || undefined }),
     ]);
   }
 
@@ -1409,6 +1469,14 @@
             state.rendered.delete('sessions');
             renderActivePane();
           },
+          keydown: function (event) {
+            if (event.key === 'Escape' && state.threadQuery) {
+              event.preventDefault();
+              state.threadQuery = '';
+              state.rendered.delete('sessions');
+              renderActivePane();
+            }
+          },
         },
       });
       search.value = state.threadQuery;
@@ -1456,7 +1524,8 @@
         el('span', { text: session.modelName || 'Model pending' }),
       ];
       if (session.workspace) metaItems.push(el('span', { text: session.workspace }));
-      metaItems.push(el('span', { text: fmtAge(session.lastUserViewTime || session.lastModified) }));
+      const ageIso = session.lastUserViewTime || session.lastModified;
+      metaItems.push(el('span', { text: fmtAge(ageIso), attrs: ageIso ? { 'data-age-iso': ageIso } : undefined }));
 
       const left = el('div', {}, [
         el('div', { className: 'list__title' }, titleChildren),
@@ -1566,7 +1635,9 @@
               el('span', { className: 'panel__hint', text: win === '5h' ? '5h' : 'Weekly' }),
               bar,
               el('strong', { text: ok ? fmtWhole(bucket.percent) : '—' }),
-              ok && bucket.resetsAt ? el('span', { className: 'panel__hint', text: fmtCountdown(bucket.resetsAt) }) : null,
+              ok && bucket.resetsAt
+                ? el('span', { className: 'panel__hint', text: fmtCountdown(bucket.resetsAt), attrs: { 'data-countdown-iso': bucket.resetsAt } })
+                : null,
             ]),
           );
         }
@@ -1635,8 +1706,8 @@
     { key: 'warningThreshold', label: 'Warning threshold', description: 'Context percentage threshold.', type: 'range', min: 50, max: 100, step: 5, suffix: '%' },
     { key: 'maxPayloadMb', label: 'Maximum response size', description: 'Larger conversations become unmeasurable.', type: 'number', min: 16, max: 1024, step: 16, suffix: 'MB' },
     {
-      key: 'displayMode', label: 'Display detail', description: 'Status bar and inline pill mode.', type: 'select',
-      options: [{ value: 'essentials', label: 'Essentials' }, { value: 'full', label: 'Full' }, { value: 'custom', label: 'Custom snippet' }],
+      key: 'displayMode', label: 'Display detail', description: 'Status bar and inline pill mode.', type: 'segmented',
+      options: [{ value: 'essentials', label: 'Essentials' }, { value: 'full', label: 'Full' }, { value: 'custom', label: 'Custom' }],
     },
     { key: 'showQuota', label: 'Show quota in status bar', description: 'Display remaining quota next to context.', type: 'toggle' },
     { key: 'maskPersonalInfo', label: 'Mask personal information', description: 'Hide account name and e-mail.', type: 'toggle' },
@@ -1713,6 +1784,28 @@
             el('span', { text: input.checked ? 'Enabled' : 'Disabled' }),
           ]),
         );
+      } else if (spec.type === 'segmented') {
+        const group = el('div', {
+          className: 'segmented segmented--control',
+          attrs: { role: 'group', 'aria-label': spec.label, id: 'setting-' + spec.key },
+        });
+        for (const option of spec.options) {
+          group.appendChild(
+            el('button', {
+              className: 'segmented__btn',
+              text: option.label,
+              attrs: { type: 'button', 'aria-pressed': option.value === value ? 'true' : 'false' },
+              on: {
+                click: function () {
+                  if (option.value !== value) {
+                    send({ type: 'updateSetting', key: spec.key, value: option.value });
+                  }
+                },
+              },
+            }),
+          );
+        }
+        control.appendChild(group);
       } else if (spec.type === 'select') {
         const select = el('select', {
           attrs: { 'aria-label': spec.label },
