@@ -425,3 +425,35 @@ test('renderer context distinguishes home, exact routes, hash routes, and unknow
   assert.match(INSTALL, /__agmAbort\.abort\(\)/);
   assert.match(INSTALL, /tiers = \[/);
 });
+
+test('toPayload includes headroom, cache hit, speed, and token breakdown segments for the redesigned card', async () => {
+  const { toPayload } = await loadBadgeModule();
+  const snap: any = snapshot(20);
+  snap.conversation.usage = {
+    ...snap.conversation.usage,
+    used: 200_000,
+    capacity: 1_000_000,
+    remaining: 800_000,
+    percent: 20,
+    input: 10_000,
+    cacheRead: 185_000,
+    cacheCreate: 0,
+    output: 5_000,
+    tokPerSec: 215,
+    avgDeltaPerTurn: 40_000,
+    estimatedTurnsLeft: 20,
+  };
+  const payload = toPayload(snap, 'Antigravity');
+  assert.equal(payload.card.headroomText, '~20 turns left');
+  assert.equal(payload.card.cacheHitText, '94.9%');
+  assert.equal(payload.card.tokPerSecText, '215 tok/s');
+  assert.deepEqual(payload.card.segments, { input: 10_000, cacheRead: 185_000, cacheCreate: 0, output: 5_000 });
+});
+
+test('injected card script bumps version, adds focus-visible styles, queues single snippet key, and avoids visibility flicker', async () => {
+  const { INSTALL } = await loadBadgeModule();
+  assert.match(INSTALL, /window\.__agmVersion === 33/);
+  assert.match(INSTALL, /agm-card-style/);
+  assert.doesNotMatch(INSTALL, /Object\.keys\(fieldNames\)\.forEach\(function \(name\) \{ queueSetting\(name, prefs\[name\]\); \}\)/);
+  assert.doesNotMatch(INSTALL, /card\.style\.visibility = 'hidden'/);
+});

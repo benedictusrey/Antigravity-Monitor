@@ -47,7 +47,7 @@ export const PROBE = `(function(){
 })()`;
 
 /** Bump when the injected script changes; the guard below is built from it. */
-const VERSION = 32;
+const VERSION = 33;
 
 export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl) {
     var url = targetUrl || 'http://127.0.0.1:4599';
@@ -230,9 +230,29 @@ export const INSTALL = `(function () {
     };
   }
 
-  Array.prototype.forEach.call(document.querySelectorAll('[data-agm-badge], [data-agm-card]'), function (node) {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-agm-badge], [data-agm-card], [data-agm-style]'), function (node) {
     node.remove();
   });
+
+  if (document.head) {
+    var styleNode = document.createElement('style');
+    styleNode.setAttribute('data-agm-style', 'agm-card-style');
+    styleNode.textContent = [
+      '[data-agm-card] button:focus-visible,[data-agm-card] a:focus-visible,[data-agm-card] input:focus-visible{outline:2px solid var(--ring,#559bf0);outline-offset:2px;border-radius:6px}',
+      '[data-agm-card] .agm-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted-foreground,#9aa3b5);font:inherit;font-size:12px;font-weight:500;min-height:28px;padding:0 9px;cursor:pointer;text-decoration:none;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease,transform 90ms ease}',
+      '[data-agm-card] .agm-btn:hover:not(:disabled){background:var(--secondary,rgba(128,128,128,0.14));color:var(--foreground,currentColor)}',
+      '[data-agm-card] .agm-btn:active:not(:disabled){transform:scale(0.975)}',
+      '[data-agm-card] .agm-btn--primary{color:var(--ring,#559bf0);border-color:color-mix(in srgb,var(--ring,#559bf0) 32%,transparent);background:color-mix(in srgb,var(--ring,#559bf0) 10%,transparent);font-weight:600}',
+      '[data-agm-card] .agm-btn--primary:hover{background:color-mix(in srgb,var(--ring,#559bf0) 18%,transparent);border-color:color-mix(in srgb,var(--ring,#559bf0) 50%,transparent);color:var(--ring,#559bf0)}',
+      '[data-agm-card] .agm-seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--secondary,rgba(128,128,128,0.15));border:1px solid var(--border,rgba(128,128,128,0.18));gap:2px}',
+      '[data-agm-card] .agm-seg-btn{appearance:none;border:0;background:transparent;color:var(--muted-foreground,#9aa3b5);font:inherit;font-size:11.5px;font-weight:500;min-height:24px;padding:2px 9px;border-radius:6px;cursor:pointer;transition:background-color 140ms ease,color 140ms ease,box-shadow 140ms ease}',
+      '[data-agm-card] .agm-seg-btn[aria-pressed="true"]{background:var(--popover,var(--card,#141821));color:var(--foreground,currentColor);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.22),inset 0 1px 0 rgba(255,255,255,0.07)}',
+      '[data-agm-card] .agm-chip-opt{display:flex;align-items:center;gap:7px;min-height:28px;padding:2px 8px;border-radius:7px;border:1px solid var(--border,rgba(128,128,128,0.18));background:var(--secondary,rgba(128,128,128,0.08));cursor:pointer;font-size:12px;transition:border-color 140ms ease,background-color 140ms ease}',
+      '[data-agm-card] .agm-chip-opt:hover{border-color:color-mix(in srgb,var(--ring,#559bf0) 45%,var(--border,rgba(128,128,128,0.28)))}',
+      '@media(prefers-reduced-motion:reduce){[data-agm-card],[data-agm-card] *{transition:none!important;animation:none!important}}'
+    ].join('');
+    document.head.appendChild(styleNode);
+  }
 
   var STALE_MS = 20000;
   var last = null;
@@ -244,6 +264,8 @@ export const INSTALL = `(function () {
   var card = null;
   var cardParts = null;
   var open = false;
+  var customizeOpen = false;
+  var lastCardHeight = 0;
   var emailRevealed = null;
   var refreshRequested = false;
   var copyTimer = null;
@@ -544,40 +566,46 @@ export const INSTALL = `(function () {
     }
   }
 
-  function quotaRow(labelText) {
-    var wrap = mk('div', 'display:grid;grid-template-columns:80px minmax(0,1fr);column-gap:12px;align-items:center');
-    var name = mk('span', 'color:var(--muted-foreground,#b4b4b4);font-size:13px;line-height:1.5', labelText);
-    var right = mk('div', 'display:flex;flex-direction:column;gap:4px;min-width:0;align-items:stretch');
-    var value = mk('span', 'color:var(--foreground,#fff);font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere');
+  function quotaTile(labelText) {
+    var tile = mk('div', 'display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:9px;background:var(--secondary,rgba(128,128,128,0.1));border:1px solid var(--border,rgba(128,128,128,0.16));min-width:0');
+    var top = mk('div', 'display:flex;align-items:baseline;justify-content:space-between;gap:6px');
+    var name = mk('span', 'color:var(--muted-foreground,#9aa3b5);font-size:11.5px;font-weight:500', labelText);
+    var value = mk('span', 'color:var(--foreground,currentColor);font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap');
+    top.appendChild(name);
+    top.appendChild(value);
     var barTrack = mk('div', 'height:4px;border-radius:999px;background:rgba(128,128,128,0.22);overflow:hidden');
-    var barFill = mk('div', 'height:100%;width:100%;border-radius:999px;background:var(--ring,#4daafc);transform-origin:left center;transform:scaleX(0);transition:transform 240ms cubic-bezier(0.22,1,0.36,1),background-color 200ms ease');
+    var barFill = mk('div', 'height:100%;width:100%;border-radius:999px;background:var(--ring,#559bf0);transform-origin:left center;transform:scaleX(0);transition:transform 240ms cubic-bezier(0.22,1,0.36,1),background-color 200ms ease');
     if (reducedMotion) barFill.style.transition = 'none';
     barTrack.appendChild(barFill);
-    right.appendChild(value);
-    right.appendChild(barTrack);
-    wrap.appendChild(name);
-    wrap.appendChild(right);
-    return { wrap: wrap, value: value, barTrack: barTrack, barFill: barFill };
+    var reset = mk('span', 'color:var(--muted-foreground,#9aa3b5);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
+    tile.appendChild(top);
+    tile.appendChild(barTrack);
+    tile.appendChild(reset);
+    return { wrap: tile, value: value, reset: reset, barTrack: barTrack, barFill: barFill };
   }
 
-  function setQuotaRow(parts, limit, text) {
-    parts.wrap.style.display = 'grid';
+  function setQuotaTile(parts, limit, unavailableText) {
     var tone = limit && limitTone(limit.percent);
-    parts.value.textContent = text;
-    parts.value.style.color = tone || 'var(--foreground,#fff)';
     if (limit && typeof limit.percent === 'number' && isFinite(limit.percent)) {
+      parts.value.textContent = (Math.round(limit.percent * 10) / 10) + '%';
+      parts.value.style.color = tone || 'var(--foreground,currentColor)';
       parts.barTrack.style.display = 'block';
       parts.barFill.style.transform = 'scaleX(' + (Math.max(0, Math.min(100, limit.percent)) / 100).toFixed(4) + ')';
-      parts.barFill.style.background = tone || '#3b9eff';
+      parts.barFill.style.background = tone || 'var(--ring,#559bf0)';
+      parts.reset.textContent = limit.resetText ? 'Resets ' + limit.resetText : 'Remaining';
     } else {
-      parts.barTrack.style.display = 'none';
+      parts.value.textContent = '—';
+      parts.value.style.color = 'var(--muted-foreground,#9aa3b5)';
+      parts.barTrack.style.display = 'block';
+      parts.barFill.style.transform = 'scaleX(0)';
+      parts.reset.textContent = unavailableText || 'Unavailable';
     }
   }
 
   function row(labelText, valueText) {
-    var wrap = mk('div', 'display:grid;grid-template-columns:80px minmax(0,1fr);column-gap:12px;align-items:baseline');
-    var name = mk('span', 'color:var(--muted-foreground,#b4b4b4);font-size:13px;line-height:1.6', labelText);
-    var value = mk('span', 'color:var(--foreground,#fff);font-size:13px;line-height:1.6;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere');
+    var wrap = mk('div', 'display:grid;grid-template-columns:86px minmax(0,1fr);column-gap:10px;align-items:baseline');
+    var name = mk('span', 'color:var(--muted-foreground,#9aa3b5);font-size:12px;line-height:1.5', labelText);
+    var value = mk('span', 'color:var(--foreground,currentColor);font-size:12px;font-weight:550;line-height:1.5;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere');
     wrap.appendChild(name);
     wrap.appendChild(value);
     return { wrap: wrap, value: value };
@@ -592,19 +620,19 @@ export const INSTALL = `(function () {
     card.style.cssText = [
       'position:fixed',
       'z-index:2147483000',
-      'width:360px',
+      'width:372px',
       'max-width:calc(100vw - 24px)',
       'max-height:calc(100vh - 24px)',
       'overflow:auto',
       'box-sizing:border-box',
-      'padding:16px',
-      'border-radius:12px',
-      'background:var(--card,#1b1b1b)',
-      'color:var(--foreground,#fff)',
-      'border:1px solid var(--border,rgba(255,255,255,0.12))',
-      'box-shadow:0 12px 32px rgba(0,0,0,0.28)',
-      'font-family:var(--font-sans,system-ui)',
-      'font-size:14px',
+      'padding:14px',
+      'border-radius:14px',
+      'background:var(--popover,var(--card,#141821))',
+      'color:var(--popover-foreground,var(--foreground,#f2f5fa))',
+      'border:1px solid var(--border,rgba(128,128,128,0.22))',
+      'box-shadow:0 16px 40px rgba(0,0,0,0.34),0 2px 8px rgba(0,0,0,0.18),inset 0 1px 0 rgba(255,255,255,0.07)',
+      'font-family:var(--font-sans,system-ui,-apple-system,sans-serif)',
+      'font-size:13px',
       'line-height:1.45',
       'display:none',
       'user-select:none',
@@ -615,14 +643,14 @@ export const INSTALL = `(function () {
     if (reducedMotion) card.style.transition = 'none';
 
     var head = mk('div', 'display:flex;align-items:flex-start;justify-content:space-between;gap:10px');
-    var ident = mk('div', 'display:flex;flex-direction:column;gap:1px;min-width:0;overflow:hidden');
-    var app = mk('button', 'appearance:none;border:0;background:transparent;padding:0;margin:0;text-align:left;color:var(--muted-foreground,#b4b4b4);font:inherit;font-size:12px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;cursor:default');
+    var ident = mk('div', 'display:flex;flex-direction:column;gap:2px;min-width:0;overflow:hidden');
+    var app = mk('button', 'appearance:none;border:0;background:transparent;padding:0;margin:0;text-align:left;color:var(--muted-foreground,#9aa3b5);font:inherit;font-size:11.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;cursor:default');
     app.setAttribute('type', 'button');
     app.addEventListener('mouseenter', function () {
-      if (last && last.card && last.card.accountEmail) app.style.color = 'var(--foreground,#fff)';
+      if (last && last.card && last.card.accountEmail) app.style.color = 'var(--foreground,currentColor)';
     });
     app.addEventListener('mouseleave', function () {
-      app.style.color = 'var(--muted-foreground,#b4b4b4)';
+      app.style.color = 'var(--muted-foreground,#9aa3b5)';
     });
     app.addEventListener('click', function (event) {
       if (!last || !last.card || !last.card.accountEmail) return;
@@ -631,34 +659,147 @@ export const INSTALL = `(function () {
       emailRevealed = !currentlyRevealed;
       renderCard();
     });
-    var title = mk('span', 'color:var(--foreground,#fff);font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere');
+    var title = mk('span', 'color:var(--foreground,currentColor);font-size:13.5px;font-weight:650;line-height:1.35;overflow-wrap:anywhere');
     ident.appendChild(app);
     ident.appendChild(title);
-    var chip = mk('span', 'font-size:12px;color:var(--muted-foreground,#b4b4b4);flex:0 0 auto');
-    var refresh = mk('button', [
-      'appearance:none',
-      'display:inline-flex',
-      'align-items:center',
-      'justify-content:center',
-      'height:32px',
-      'padding:0 8px',
-      'border:0',
-      'background:transparent',
-      'color:var(--muted-foreground,#9a9a9a)',
-      'font:inherit',
-      'font-size:12px',
-      'line-height:1',
-      'cursor:pointer'
-    ].join(';'), 'Refresh');
+    var chip = mk('span', 'font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,0.25));color:var(--muted-foreground,#9aa3b5);flex:0 0 auto;white-space:nowrap');
+    head.appendChild(ident);
+    head.appendChild(chip);
+
+    // Hero context surface
+    var heroBox = mk('div', 'margin-top:11px;padding:11px 12px;border-radius:10px;background:var(--secondary,rgba(128,128,128,0.09));border:1px solid var(--border,rgba(128,128,128,0.16));display:flex;flex-direction:column;gap:8px');
+    var heroTop = mk('div', 'display:flex;align-items:baseline;justify-content:space-between;gap:10px');
+    var percent = mk('div', 'font-size:26px;font-weight:700;letter-spacing:-0.03em;line-height:1;font-variant-numeric:tabular-nums');
+    var volume = mk('span', 'font-size:12px;color:var(--muted-foreground,#9aa3b5);font-variant-numeric:tabular-nums;text-align:right');
+    heroTop.appendChild(percent);
+    heroTop.appendChild(volume);
+
+    var track = mk('div', 'position:relative;height:7px;border-radius:999px;background:rgba(128,128,128,0.22);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,0.2)');
+    var fill = mk('div', 'height:100%;width:100%;border-radius:999px;background:var(--ring,#559bf0);transform-origin:left center;transform:scaleX(0);box-shadow:inset 0 1px 0 rgba(255,255,255,0.25);transition:transform 240ms cubic-bezier(0.22,1,0.36,1),background-color 200ms ease');
+    if (reducedMotion) fill.style.transition = 'none';
+    var warnTick = mk('div', 'position:absolute;top:0;bottom:0;width:1px;left:80%;background:rgba(229,174,66,0.75);pointer-events:none');
+    track.appendChild(fill);
+    track.appendChild(warnTick);
+
+    var figures = mk('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted-foreground,#9aa3b5)');
+    var remaining = mk('span', 'font-variant-numeric:tabular-nums;color:var(--foreground,currentColor);font-weight:550');
+    var headroom = mk('span', 'font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ring,#559bf0) 32%,transparent);background:color-mix(in srgb,var(--ring,#559bf0) 10%,transparent);color:var(--foreground,currentColor);display:none');
+    figures.appendChild(remaining);
+    figures.appendChild(headroom);
+
+    var segWrap = mk('div', 'display:none;flex-direction:column;gap:5px;padding-top:7px;border-top:1px solid var(--border,rgba(128,128,128,0.16))');
+    var segBar = mk('div', 'display:flex;height:5px;border-radius:999px;overflow:hidden;gap:1px;background:rgba(128,128,128,0.16)');
+    var segInput = mk('div', 'height:100%;background:#559bf0');
+    var segCache = mk('div', 'height:100%;background:#6f7a92');
+    var segCreate = mk('div', 'height:100%;background:#a184eb');
+    var segOutput = mk('div', 'height:100%;background:#34c785');
+    segBar.appendChild(segInput);
+    segBar.appendChild(segCache);
+    segBar.appendChild(segCreate);
+    segBar.appendChild(segOutput);
+    var segMeta = mk('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted-foreground,#9aa3b5);font-variant-numeric:tabular-nums');
+    var segLeft = mk('span', '');
+    var segRight = mk('span', 'color:var(--foreground,currentColor);font-weight:550');
+    segMeta.appendChild(segLeft);
+    segMeta.appendChild(segRight);
+    segWrap.appendChild(segBar);
+    segWrap.appendChild(segMeta);
+
+    heroBox.appendChild(heroTop);
+    heroBox.appendChild(track);
+    heroBox.appendChild(figures);
+    heroBox.appendChild(segWrap);
+
+    // 2-column quota pool grid
+    var quotaGrid = mk('div', 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px');
+    var sessionTile = quotaTile('5-hour');
+    var weeklyTile = quotaTile('Weekly');
+    quotaGrid.appendChild(sessionTile.wrap);
+    quotaGrid.appendChild(weeklyTile.wrap);
+    var quotaNote = mk('p', 'margin:6px 2px 0;color:var(--muted-foreground,#9aa3b5);font-size:11.5px;line-height:1.4');
+
+    var ruleOne = mk('div', 'height:1px;background:var(--border,rgba(128,128,128,0.16));margin:10px 0');
+    var modelRow = row('Model', '');
+    var quotaModelRow = row('Quota model', '');
+    var updatedRow = row('Updated', '');
+    var rows = mk('div', 'display:flex;flex-direction:column;gap:5px');
+    rows.appendChild(modelRow.wrap);
+    rows.appendChild(quotaModelRow.wrap);
+    rows.appendChild(updatedRow.wrap);
+
+    var ruleTwo = mk('div', 'height:1px;background:var(--border,rgba(128,128,128,0.16));margin:10px 0');
+    var foot = mk('div', 'display:flex;flex-direction:column;gap:9px');
+    var modeBar = mk('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px');
+    var group = mk('div', '');
+    group.className = 'agm-seg';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Inline pill density');
+
+    function segment(value, textContent) {
+      var node = mk('button', '', textContent);
+      node.className = 'agm-seg-btn';
+      node.setAttribute('type', 'button');
+      node.setAttribute('data-agm-density', value);
+      node.addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (value === 'custom') {
+          queueSetting('displayMode', 'custom');
+          customizeOpen = true;
+          renderPill();
+          renderCard();
+          return;
+        }
+        setPreset(value);
+      });
+      group.appendChild(node);
+      return node;
+    }
+
+    var essentialButton = segment('essentials', 'Essentials');
+    var fullButton = segment('full', 'Full');
+    var customButton = segment('custom', 'Custom');
+
+    var customizeBtn = mk('button', '', 'Fields \\u25be');
+    customizeBtn.className = 'agm-btn';
+    customizeBtn.setAttribute('type', 'button');
+    customizeBtn.setAttribute('aria-expanded', 'false');
+    customizeBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      customizeOpen = !customizeOpen;
+      renderCard();
+      positionCard(true);
+    });
+    modeBar.appendChild(group);
+    modeBar.appendChild(customizeBtn);
+
+    var fieldDrawer = mk('div', 'display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px');
+    var fields = {};
+    var fieldNames = { snippetContext: 'Context used', snippetRemaining: 'Remaining',
+      snippetFiveHour: '5-hour quota', snippetWeekly: 'Weekly quota', snippetModel: 'Model name', snippetResets: 'Countdowns', snippetTokPerSec: 'Output tok/s' };
+    Object.keys(fieldNames).forEach(function (key) {
+      var wrap = mk('label', '');
+      wrap.className = 'agm-chip-opt';
+      var input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('data-agm-setting', key);
+      input.style.cssText = 'margin:0;cursor:pointer;accent-color:var(--ring,#559bf0)';
+      input.addEventListener('change', function () {
+        queueSetting(key, input.checked);
+        if (density() !== 'custom') queueSetting('displayMode', 'custom');
+        renderPill();
+        renderCard();
+      });
+      fields[key] = input;
+      wrap.appendChild(input);
+      wrap.appendChild(mk('span', '', fieldNames[key]));
+      fieldDrawer.appendChild(wrap);
+    });
+
+    var refresh = mk('button', '', 'Refresh');
+    refresh.className = 'agm-btn';
     refresh.setAttribute('type', 'button');
     refresh.setAttribute('aria-label', 'Refresh now');
     refresh.title = 'Refresh now';
-    refresh.addEventListener('mouseenter', function () {
-      if (!refresh.disabled) refresh.style.color = 'var(--foreground,#fff)';
-    });
-    refresh.addEventListener('mouseleave', function () {
-      refresh.style.color = 'var(--muted-foreground,#9a9a9a)';
-    });
     refresh.addEventListener('click', function (event) {
       event.stopPropagation();
       if (refresh.disabled) return;
@@ -673,135 +814,19 @@ export const INSTALL = `(function () {
         refresh.removeAttribute('aria-busy');
       }, 4000);
     });
-    head.appendChild(ident);
-    head.appendChild(chip);
 
-    var percent = mk('div', 'font-size:30px;font-weight:600;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;margin:6px 0 8px');
-
-    var track = mk('div', 'height:6px;border-radius:999px;background:rgba(128,128,128,0.28);overflow:hidden');
-    var fill = mk('div', 'height:100%;width:100%;border-radius:999px;background:currentColor;transform-origin:left center;transform:scaleX(0);transition:transform 240ms cubic-bezier(0.22,1,0.36,1),background-color 200ms ease');
-    if (reducedMotion) fill.style.transition = 'none';
-    track.appendChild(fill);
-
-    var figures = mk('div', 'display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:8px;font-size:13px;color:var(--muted-foreground,#b4b4b4)');
-    var volume = mk('span', 'font-variant-numeric:tabular-nums');
-    var remaining = mk('span', 'font-variant-numeric:tabular-nums');
-    figures.appendChild(volume);
-    figures.appendChild(remaining);
-
-    var ruleOne = mk('div', 'height:1px;background:var(--border,rgba(255,255,255,0.1));margin:12px 0');
-    var modelRow = row('Model', '');
-    var quotaModelRow = row('Quota model', '');
-    var breakdownRow = row('Tokens', '');
-    var sessionRow = quotaRow('5-hour');
-    var weeklyRow = quotaRow('Weekly');
-    var updatedRow = row('Updated', '');
-    var quotaNote = mk('p', 'margin:8px 0 0;color:var(--muted-foreground,#9ca3af);font-size:12px;line-height:1.45');
-    var rows = mk('div', 'display:flex;flex-direction:column;gap:8px');
-    rows.appendChild(modelRow.wrap);
-    rows.appendChild(quotaModelRow.wrap);
-    rows.appendChild(breakdownRow.wrap);
-    rows.appendChild(sessionRow.wrap);
-    rows.appendChild(weeklyRow.wrap);
-    rows.appendChild(updatedRow.wrap);
-
-    var ruleTwo = mk('div', 'height:1px;background:var(--border,rgba(255,255,255,0.1));margin:12px 0');
-    var foot = mk('div', 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px');
-    var footLabel = mk('span', 'color:var(--muted-foreground,#9a9a9a);font-size:12px', 'Display');
-    var group = mk('div', 'display:inline-flex;padding:2px;border-radius:9px;background:rgba(128,128,128,0.16)');
-
-    function segment(value, textContent) {
-      var node = mk('button', [
-        'appearance:none',
-        'border:0',
-        'background:transparent',
-        'color:var(--muted-foreground,#9a9a9a)',
-        'font:inherit',
-        'font-size:12px',
-        'min-height:32px',
-        'padding:4px 10px',
-        'border-radius:7px',
-        'cursor:pointer'
-      ].join(';'), textContent);
-      node.setAttribute('type', 'button');
-      node.setAttribute('data-agm-density', value);
-      node.addEventListener('click', function (event) {
-        event.stopPropagation();
-        setPreset(value);
-      });
-      group.appendChild(node);
-      return node;
-    }
-
-    var essentialButton = segment('essentials', 'Essentials');
-    var fullButton = segment('full', 'Full');
-
-    var customize = mk('details', 'margin-top:14px');
-    var summary = mk('summary', 'cursor:pointer;min-height:32px;line-height:32px;font-size:13px', 'Customize snippet');
-    customize.appendChild(summary);
-    customize.addEventListener('toggle', positionCard);
-    var fields = {};
-    var fieldGrid = mk('div', 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;row-gap:2px;padding-top:4px');
-    customize.appendChild(fieldGrid);
-    var fieldNames = { snippetContext: 'Context used', snippetRemaining: 'Context remaining',
-      snippetFiveHour: '5-hour quota', snippetWeekly: 'Weekly quota', snippetModel: 'Model name', snippetResets: 'Reset countdowns', snippetTokPerSec: 'Output tok/s' };
-    Object.keys(fieldNames).forEach(function (key) {
-      var wrap = mk('label', 'display:flex;align-items:center;gap:10px;min-height:32px;cursor:pointer;font-size:13px');
-      var input = document.createElement('input');
-      input.type = 'checkbox';
-      input.setAttribute('data-agm-setting', key);
-      input.style.cursor = 'pointer';
-      input.addEventListener('change', function () {
-        var prefs = snippetPrefs();
-        prefs[key] = input.checked;
-        queueSetting('displayMode', 'custom');
-        Object.keys(fieldNames).forEach(function (name) { queueSetting(name, prefs[name]); });
-        renderPill();
-        renderCard();
-      });
-      fields[key] = input;
-      wrap.appendChild(input);
-      wrap.appendChild(mk('span', '', fieldNames[key]));
-      fieldGrid.appendChild(wrap);
-    });
-
-    var copy = mk('button', [
-      'appearance:none',
-      'border:0',
-      'background:transparent',
-      'color:var(--muted-foreground,#9a9a9a)',
-      'font:inherit',
-      'font-size:12px',
-      'min-height:32px',
-      'padding:4px 8px',
-      'cursor:pointer'
-    ].join(';'), 'Copy');
+    var copy = mk('button', '', 'Copy');
+    copy.className = 'agm-btn';
     copy.setAttribute('type', 'button');
     copy.setAttribute('aria-label', 'Copy reading');
     copy.title = 'Copy this reading';
-    copy.addEventListener('mouseenter', function () {
-      copy.style.color = 'var(--foreground,#fff)';
-    });
-    copy.addEventListener('mouseleave', function () {
-      copy.style.color = 'var(--muted-foreground,#9a9a9a)';
-    });
     copy.addEventListener('click', function (event) {
       event.stopPropagation();
       copySummary();
     });
 
-    var openDash = mk('a', [
-      'display:inline-flex',
-      'align-items:center',
-      'gap:4px',
-      'color:var(--ring,#4daafc)',
-      'font-size:12px',
-      'font-weight:500',
-      'text-decoration:none',
-      'min-height:32px',
-      'padding:4px 6px',
-      'cursor:pointer'
-    ].join(';'), 'Dashboard');
+    var openDash = mk('a', '', 'Dashboard \\u2197');
+    openDash.className = 'agm-btn agm-btn--primary';
     openDash.href = 'http://127.0.0.1:4599';
     openDash.title = 'Open Antigravity Monitor in side panel';
     openDash.addEventListener('click', function (event) {
@@ -817,20 +842,18 @@ export const INSTALL = `(function () {
     rightActions.appendChild(refresh);
     footActions.appendChild(openDash);
     footActions.appendChild(rightActions);
-    foot.appendChild(footLabel);
-    foot.appendChild(group);
+    foot.appendChild(modeBar);
+    foot.appendChild(fieldDrawer);
     foot.appendChild(footActions);
 
     card.appendChild(head);
-    card.appendChild(percent);
-    card.appendChild(track);
-    card.appendChild(figures);
+    card.appendChild(heroBox);
+    card.appendChild(quotaGrid);
+    card.appendChild(quotaNote);
     card.appendChild(ruleOne);
     card.appendChild(rows);
-    card.appendChild(quotaNote);
     card.appendChild(ruleTwo);
     card.appendChild(foot);
-    card.appendChild(customize);
 
     card.addEventListener('click', function (event) {
       event.stopPropagation();
@@ -843,19 +866,29 @@ export const INSTALL = `(function () {
       refresh: refresh,
       percent: percent,
       fill: fill,
+      warnTick: warnTick,
       volume: volume,
       remaining: remaining,
+      headroom: headroom,
+      segWrap: segWrap,
+      segInput: segInput,
+      segCache: segCache,
+      segCreate: segCreate,
+      segOutput: segOutput,
+      segLeft: segLeft,
+      segRight: segRight,
       model: modelRow,
       quotaModel: quotaModelRow,
-      breakdown: breakdownRow,
-      session: sessionRow,
-      weekly: weeklyRow,
+      session: sessionTile,
+      weekly: weeklyTile,
       updated: updatedRow,
       openDash: openDash,
       quotaNote: quotaNote,
-      footLabel: footLabel,
       essentials: essentialButton,
       full: fullButton,
+      custom: customButton,
+      customizeBtn: customizeBtn,
+      fieldDrawer: fieldDrawer,
       copy: copy,
       fields: fields,
     };
@@ -888,6 +921,7 @@ export const INSTALL = `(function () {
 
     var parts = [values.app, values.title, values.percent === null ? null : values.percentText + ' used'];
     if (values.volumeText) parts.push(values.volumeText);
+    if (values.headroomText) parts.push(values.headroomText);
     if (values.session) parts.push('5-hour ' + limitText(values.session));
     if (values.limits && values.limits.weekly) parts.push('weekly ' + limitText(values.limits.weekly));
     if (values.updatedText) parts.push('updated ' + values.updatedText);
@@ -917,13 +951,13 @@ export const INSTALL = `(function () {
     finish(fallbackCopy(text));
   }
 
-  function positionCard() {
-    if (!card || !open) return;
-    var rect = pill.getBoundingClientRect();
-    card.style.visibility = 'hidden';
-    card.style.display = 'block';
+  function positionCard(force) {
+    if (!card || !open || !pill) return;
     var height = card.offsetHeight;
     var width = card.offsetWidth;
+    if (!force && lastCardHeight > 0 && Math.abs(height - lastCardHeight) <= 2) return;
+    lastCardHeight = height;
+    var rect = pill.getBoundingClientRect();
 
     var top = rect.top - height - 10;
     if (top < 8) top = rect.bottom + 10;
@@ -933,7 +967,6 @@ export const INSTALL = `(function () {
 
     card.style.top = top + 'px';
     card.style.left = left + 'px';
-    card.style.visibility = 'visible';
   }
 
   function renderCard() {
@@ -961,38 +994,62 @@ export const INSTALL = `(function () {
     cardParts.title.textContent = values.title;
     cardParts.title.title = values.title;
     cardParts.chip.textContent = stale ? 'Stale' : values.sourceLabel;
-    cardParts.chip.style.color = values.sourceLabel === 'Estimated' ? 'var(--primary,#ffc799)' : 'var(--muted-foreground,#9a9a9a)';
+    var chipTone = stale ? '#d29922' : values.sourceLabel === 'Measured' ? '#34c785' : values.sourceLabel === 'Estimated' ? '#e5ae42' : values.sourceLabel === 'Auth' ? '#ee5d72' : null;
+    cardParts.chip.style.color = chipTone || 'var(--muted-foreground,#9aa3b5)';
+    cardParts.chip.style.borderColor = chipTone ? 'color-mix(in srgb,' + chipTone + ' 45%,transparent)' : 'var(--border,rgba(128,128,128,0.25))';
 
     cardParts.percent.textContent = values.percentText;
-    cardParts.percent.style.color = values.color === 'currentColor' ? 'var(--foreground,#fff)' : values.color;
+    cardParts.percent.style.color = values.color === 'currentColor' ? 'var(--foreground,currentColor)' : values.color;
 
-    cardParts.fill.style.transform = 'scaleX(' + (Math.max(0, Math.min(100, values.percent)) / 100).toFixed(4) + ')';
+    cardParts.fill.style.transform = 'scaleX(' + (Math.max(0, Math.min(100, values.percent || 0)) / 100).toFixed(4) + ')';
     cardParts.fill.parentElement.style.display = values.percent === null ? 'none' : 'block';
-    cardParts.fill.style.background = values.color === 'currentColor' ? 'var(--foreground,#fff)' : values.color;
+    cardParts.fill.style.background = values.color === 'currentColor' ? 'var(--ring,#559bf0)' : values.color;
+    if (cardParts.warnTick) {
+      var wt = typeof values.warningThreshold === 'number' ? Math.max(50, Math.min(100, values.warningThreshold)) : 80;
+      cardParts.warnTick.style.left = wt + '%';
+    }
 
     cardParts.volume.textContent = values.volumeText;
     cardParts.remaining.textContent = values.remainingText || '';
     cardParts.remaining.style.display = values.remainingText ? '' : 'none';
+    if (values.headroomText) {
+      cardParts.headroom.textContent = values.headroomText;
+      cardParts.headroom.style.display = 'inline-flex';
+    } else {
+      cardParts.headroom.style.display = 'none';
+    }
+
+    var segs = values.segments;
+    var segTotal = segs ? (segs.input + segs.cacheRead + segs.cacheCreate + segs.output) : 0;
+    if (segTotal > 0) {
+      cardParts.segWrap.style.display = 'flex';
+      cardParts.segInput.style.width = ((segs.input / segTotal) * 100).toFixed(2) + '%';
+      cardParts.segCache.style.width = ((segs.cacheRead / segTotal) * 100).toFixed(2) + '%';
+      cardParts.segCreate.style.width = ((segs.cacheCreate / segTotal) * 100).toFixed(2) + '%';
+      cardParts.segOutput.style.width = ((segs.output / segTotal) * 100).toFixed(2) + '%';
+      cardParts.segLeft.textContent = values.cacheHitText ? 'Cache hit ' + values.cacheHitText : (values.breakdownText || '');
+      cardParts.segRight.textContent = values.tokPerSecText || '';
+    } else {
+      cardParts.segWrap.style.display = 'none';
+    }
 
     setRow(cardParts.model, values.model);
     cardParts.model.value.title = values.model || '';
     var normalizedModel = String(values.model || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     var normalizedQuotaModel = String(values.quotaModel || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     setRow(cardParts.quotaModel, normalizedModel !== normalizedQuotaModel ? values.quotaModel : null);
-    setRow(cardParts.breakdown, values.breakdownText || null);
-    if (values.dashboardUrl && cardParts.openDash) cardParts.openDash.href = values.dashboardUrl;
+    if (values.dashboardUrl && cardParts.openDash && cardParts.openDash.href !== values.dashboardUrl) {
+      cardParts.openDash.href = values.dashboardUrl;
+    }
 
     var status = quotaStatus(values);
     var quotaExpired = status === 'unavailable';
-    var sessionText = quotaExpired ? null : limitText(values.session);
-    setQuotaRow(cardParts.session, quotaExpired ? null : values.session, sessionText || 'Unavailable');
-
+    setQuotaTile(cardParts.session, quotaExpired ? null : values.session, 'Unavailable');
     var weekly = !quotaExpired && values.limits && values.limits.weekly;
-    var weeklyText = limitText(weekly);
-    setQuotaRow(cardParts.weekly, weekly || null, weeklyText || 'Unavailable');
-    cardParts.quotaNote.textContent = (values.quotaGroup || 'Quota group not identified') + '. ' +
-      (stale ? 'Companion disconnected; quota is not live.' : status === 'live' ? 'Live; refreshes every 5 seconds.' : status === 'cached' ? 'Cached; retrying automatically.' : 'Quota unavailable; retrying automatically.') +
-      (values.quotaCheckedText ? ' Checked ' + values.quotaCheckedText + '.' : '');
+    setQuotaTile(cardParts.weekly, weekly || null, 'Unavailable');
+    cardParts.quotaNote.textContent = (values.quotaGroup || 'Quota group not identified') + ' \\u00b7 ' +
+      (stale ? 'Companion offline' : status === 'live' ? 'Live (5s)' : status === 'cached' ? 'Cached' : 'Retrying') +
+      (values.quotaCheckedText ? ' \\u00b7 ' + values.quotaCheckedText : '');
 
     cardParts.updated.value.textContent = values.updatedText;
 
@@ -1003,22 +1060,22 @@ export const INSTALL = `(function () {
     }
 
     var active = density();
-    if (cardParts.footLabel) cardParts.footLabel.textContent = active === 'custom' ? 'Display · Custom' : 'Display';
-    cardParts.essentials.style.background = active === 'essentials' ? 'var(--card,#1b1b1b)' : 'transparent';
-    cardParts.essentials.style.color = active === 'essentials' ? 'var(--foreground,#fff)' : 'var(--muted-foreground,#9a9a9a)';
-    cardParts.full.style.background = active === 'full' ? 'var(--card,#1b1b1b)' : 'transparent';
-    cardParts.full.style.color = active === 'full' ? 'var(--foreground,#fff)' : 'var(--muted-foreground,#9a9a9a)';
     cardParts.essentials.setAttribute('aria-pressed', active === 'essentials' ? 'true' : 'false');
     cardParts.full.setAttribute('aria-pressed', active === 'full' ? 'true' : 'false');
+    cardParts.custom.setAttribute('aria-pressed', active === 'custom' ? 'true' : 'false');
+    cardParts.fieldDrawer.style.display = customizeOpen ? 'grid' : 'none';
+    cardParts.customizeBtn.setAttribute('aria-expanded', customizeOpen ? 'true' : 'false');
+    cardParts.customizeBtn.textContent = customizeOpen ? 'Fields \\u25b4' : 'Fields \\u25be';
     var prefs = snippetPrefs();
     Object.keys(cardParts.fields).forEach(function (key) { cardParts.fields[key].checked = Boolean(prefs[key]); });
 
-    positionCard();
+    positionCard(false);
   }
 
   function toggleCard(next) {
     if (!next || !last || !last.show) {
       open = false;
+      lastCardHeight = 0;
       if (card) {
         card.style.display = 'none';
         if (!reducedMotion) {
@@ -1036,8 +1093,10 @@ export const INSTALL = `(function () {
     }
     if (!card) buildCard();
     open = true;
+    lastCardHeight = 0;
     card.style.display = 'block';
     renderCard();
+    positionCard(true);
     if (reducedMotion) {
       card.style.opacity = '1';
       card.style.transform = 'none';
@@ -1123,7 +1182,7 @@ export const INSTALL = `(function () {
   var contextTimer = setInterval(function () {
     if (window.__agmOwner !== owner) { clearInterval(contextTimer); return; }
     if (!document.hidden) checkConversation();
-  }, 250);
+  }, 500);
   window.addEventListener('popstate', checkConversation, listenOpts);
   window.addEventListener('hashchange', checkConversation, listenOpts);
   window.addEventListener('focus', checkConversation, listenOpts);
@@ -1166,7 +1225,7 @@ export const INSTALL = `(function () {
   }, listenOpts);
   window.addEventListener('resize', function () {
     if (window.__agmOwner !== owner) return;
-    if (open) positionCard();
+    if (open) positionCard(true);
   }, listenOpts);
   document.addEventListener(
     'mousedown',
@@ -1391,12 +1450,21 @@ export function readRendererContext() {
   }
   let port = local ? Number(url.port) || null : null;
   if (!port) {
-    const counts = new Map();
-    for (const entry of performance.getEntriesByType('resource')) {
-      const match = /^https?:\/\/(?:127\.0\.0\.1|localhost):(\d+)\//.exec(entry.name);
-      if (match) counts.set(Number(match[1]), (counts.get(Number(match[1])) || 0) + 1);
+    const cacheKey = url.origin + url.pathname;
+    const cached = typeof window !== 'undefined' ? window.__agmPortCache : null;
+    if (cached && cached.key === cacheKey && cached.port) {
+      port = cached.port;
+    } else {
+      const counts = new Map();
+      for (const entry of performance.getEntriesByType('resource')) {
+        const match = /^https?:\/\/(?:127\.0\.0\.1|localhost):(\d+)\//.exec(entry.name);
+        if (match) counts.set(Number(match[1]), (counts.get(Number(match[1])) || 0) + 1);
+      }
+      port = [...counts].sort((left, right) => right[1] - left[1])[0]?.[0] || null;
+      if (typeof window !== 'undefined' && port) {
+        window.__agmPortCache = { key: cacheKey, port };
+      }
     }
-    port = [...counts].sort((left, right) => right[1] - left[1])[0]?.[0] || null;
   }
   const viewState = conversationId ? 'conversation' : newThread ? 'new-thread' : 'unknown';
   const key = viewState + ':' + (conversationId || route);
@@ -2183,6 +2251,30 @@ export function toPayload(snapshot, app = null, modelNameOverride = null) {
       ? ` · ${format(usage.remaining)} left`
       : '';
 
+  const inputTokens = typeof usage.input === 'number' && Number.isFinite(usage.input) ? usage.input : 0;
+  const cacheReadTokens = typeof usage.cacheRead === 'number' && Number.isFinite(usage.cacheRead) ? usage.cacheRead : 0;
+  const cacheCreateTokens = typeof usage.cacheCreate === 'number' && Number.isFinite(usage.cacheCreate) ? usage.cacheCreate : 0;
+  const outputTokens = typeof usage.output === 'number' && Number.isFinite(usage.output) ? usage.output : 0;
+  const promptTotal = inputTokens + cacheReadTokens + cacheCreateTokens;
+  const cacheHitText =
+    promptTotal > 0 && cacheReadTokens > 0
+      ? cacheReadTokens >= promptTotal
+        ? '100%'
+        : `${Math.min(99.9, Math.round((cacheReadTokens / promptTotal) * 1000) / 10).toFixed(1).replace(/\.0$/, '')}%`
+      : null;
+  const tokPerSecText =
+    typeof usage.tokPerSec === 'number' && Number.isFinite(usage.tokPerSec) && usage.tokPerSec > 0
+      ? formatRate(usage.tokPerSec)
+      : null;
+  const headroomText =
+    typeof usage.estimatedTurnsLeft === 'number' && Number.isFinite(usage.estimatedTurnsLeft)
+      ? `~${usage.estimatedTurnsLeft} ${usage.estimatedTurnsLeft === 1 ? 'turn' : 'turns'} left`
+      : null;
+  const segments =
+    inputTokens + cacheReadTokens + cacheCreateTokens + outputTokens > 0
+      ? { input: inputTokens, cacheRead: cacheReadTokens, cacheCreate: cacheCreateTokens, output: outputTokens }
+      : null;
+
   const payload = {
     show: true,
     density: snapshot.prefs?.displayMode || 'full',
@@ -2199,16 +2291,21 @@ export function toPayload(snapshot, app = null, modelNameOverride = null) {
       percent,
       percentText,
       color,
+      warningThreshold: threshold,
       sourceLabel: estimated ? 'Estimated' : 'Measured',
       volumeText: `${format(usage.used)} / ${format(usage.capacity)}`,
       remainingText:
         typeof usage.remaining === 'number' && Number.isFinite(usage.remaining)
           ? `${format(usage.remaining)} left`
           : null,
+      headroomText,
+      cacheHitText,
+      tokPerSecText,
+      segments,
       breakdownText:
-        usage.input || usage.cacheRead || usage.output
-          ? `In ${format(usage.input)} · Cache ${format(usage.cacheRead)} · Out ${format(usage.output)}` +
-            (typeof usage.tokPerSec === 'number' && usage.tokPerSec > 0 ? ` · ${formatRate(usage.tokPerSec)}` : '')
+        inputTokens || cacheReadTokens || outputTokens
+          ? `In ${format(inputTokens)} · Cache ${format(cacheReadTokens)} · Out ${format(outputTokens)}` +
+            (tokPerSecText ? ` · ${tokPerSecText}` : '')
           : null,
       model,
       session: null,
