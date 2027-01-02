@@ -54,6 +54,7 @@ export class Store implements vscode.Disposable {
       })) as SnippetPrefs,
       pollIntervalMs: clampNumber(config.get<number>('pollIntervalMs'), 2000, 1000, 60_000),
       warningThreshold: clampNumber(config.get<number>('warningThreshold'), 80, 50, 100),
+      compactionLimitTokens: clampNumber(config.get<number>('compactionLimitTokens'), 512_000, 0, 2_000_000),
       showQuota: config.get<boolean>('showQuota') ?? true,
       maskPersonalInfo: config.get<boolean>('maskPersonalInfo') ?? true,
       maxPayloadMb: clampNumber(config.get<number>('maxPayloadMb'), 128, 16, 1024),

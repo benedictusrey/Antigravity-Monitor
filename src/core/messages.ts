@@ -11,6 +11,7 @@ import { SNIPPET_DEFAULTS } from './snippet';
 export const SETTING_KEYS = [
   'pollIntervalMs',
   'warningThreshold',
+  'compactionLimitTokens',
   'showQuota',
   'maskPersonalInfo',
   'maxPayloadMb',
@@ -86,7 +87,10 @@ export function parseMessage(value: unknown): InboundMessage | null {
         return { type: 'updateSetting', key: key as SettingKey, value: settingValue };
       }
       const bounds: Record<string, [number, number]> = {
-        pollIntervalMs: [1000, 60000], warningThreshold: [50, 100], maxPayloadMb: [16, 1024],
+        pollIntervalMs: [1000, 60000],
+        warningThreshold: [50, 100],
+        compactionLimitTokens: [0, 2_000_000],
+        maxPayloadMb: [16, 1024],
       };
       const range = bounds[key];
       if (range && typeof settingValue === 'number' && Number.isInteger(settingValue) && settingValue >= range[0] && settingValue <= range[1]) {

@@ -80,6 +80,7 @@ export function mergeConfig(defaults, stored) {
   };
   number('pollIntervalMs', 1000, 60_000);
   number('warningThreshold', 50, 100);
+  number('compactionLimitTokens', 0, 2_000_000);
   number('maxPayloadMb', 16, 1024);
 
   if (typeof stored.showQuota === 'boolean') {

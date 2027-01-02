@@ -82,6 +82,7 @@ const CONFIG_DEFAULTS = {
   ...SNIPPET_DEFAULTS,
   pollIntervalMs: 2000,
   warningThreshold: 80,
+  compactionLimitTokens: 512_000,
   showQuota: true,
   maskPersonalInfo: true,
   maxPayloadMb: 128,

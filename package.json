@@ -65,6 +65,13 @@
           "maximum": 100,
           "markdownDescription": "Context usage percentage at or above which the status bar switches to the warning colour. Set to 100 to disable the warning."
         },
+        "antigravityMonitor.compactionLimitTokens": {
+          "type": "integer",
+          "default": 512000,
+          "minimum": 0,
+          "maximum": 2000000,
+          "markdownDescription": "Effective pre-compaction context ceiling in tokens (Antigravity auto-compacts around 512k even on 1M models). Smaller native model windows stay unchanged; set to 0 to disable capping and use raw model capacity."
+        },
         "antigravityMonitor.showQuota": {
           "type": "boolean",
           "default": true,

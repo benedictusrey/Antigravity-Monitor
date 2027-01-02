@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  DEFAULT_COMPACTION_CEILING,
   buildCatalog,
+  effectiveContextLimit,
   estimateCost,
   matchModelByName,
   mergePickerIntoCatalog,
@@ -211,4 +213,13 @@ test('future model discovery handles slug names, top-level payloads, Neon fallba
     priceFor('MODEL_PLACEHOLDER_M999', Date.parse('2026-11-19T00:00:00Z'), 'Gemini 4 Argon (XHigh)') !== null,
     'name-based pricing resolves unknown placeholder IDs',
   );
+});
+
+test('effectiveContextLimit caps 1M windows at 512k compaction ceiling without inflating smaller models', () => {
+  assert.equal(DEFAULT_COMPACTION_CEILING, 512_000);
+  assert.equal(effectiveContextLimit(1_048_576), 512_000);
+  assert.equal(effectiveContextLimit(250_000), 250_000);
+  assert.equal(effectiveContextLimit(131_072), 131_072);
+  assert.equal(effectiveContextLimit(1_048_576, 0), 1_048_576);
+  assert.equal(effectiveContextLimit(null), null);
 });

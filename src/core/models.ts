@@ -10,6 +10,32 @@
 
 import { asArray, asRecord, asString, dig, finiteNumber, firstString, safeInt } from './values';
 
+/**
+ * Antigravity's default active pre-compaction context ceiling.
+ * Flagship Gemini models report 1,048,576 raw tokens, while Antigravity initiates
+ * auto-compaction around 485k–512k tokens. Models with smaller native windows
+ * (e.g. 250k, 131k, 65k) keep their native limit; setting compactionLimit to 0
+ * disables capping and exposes raw model capacity.
+ */
+export const DEFAULT_COMPACTION_CEILING = 512_000;
+
+/** Effective context limit after applying the pre-compaction ceiling without inflating smaller native windows. */
+export function effectiveContextLimit(
+  rawCapacity: number | null,
+  compactionLimit: number | null | undefined = DEFAULT_COMPACTION_CEILING,
+): number | null {
+  if (rawCapacity === null || !Number.isFinite(rawCapacity) || rawCapacity <= 0) {
+    return null;
+  }
+  const cap = compactionLimit === undefined || compactionLimit === null
+    ? DEFAULT_COMPACTION_CEILING
+    : compactionLimit;
+  if (!Number.isFinite(cap) || cap <= 0) {
+    return rawCapacity;
+  }
+  return Math.min(rawCapacity, cap);
+}
+
 export interface ModelSpec {
   /** Backend placeholder id, e.g. `MODEL_PLACEHOLDER_M318`. */
   id: string;

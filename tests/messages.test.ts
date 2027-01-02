@@ -87,3 +87,18 @@ test('unknown or malformed messages are dropped', () => {
   assert.equal(parseMessage({ type: 'openFile' }), null);
   assert.equal(parseMessage({}), null);
 });
+
+test('parseMessage validates compactionLimitTokens bounds (0..2000000)', () => {
+  assert.deepEqual(parseMessage({ type: 'updateSetting', key: 'compactionLimitTokens', value: 512_000 }), {
+    type: 'updateSetting',
+    key: 'compactionLimitTokens',
+    value: 512_000,
+  });
+  assert.deepEqual(parseMessage({ type: 'updateSetting', key: 'compactionLimitTokens', value: 0 }), {
+    type: 'updateSetting',
+    key: 'compactionLimitTokens',
+    value: 0,
+  });
+  assert.equal(parseMessage({ type: 'updateSetting', key: 'compactionLimitTokens', value: -1 }), null);
+  assert.equal(parseMessage({ type: 'updateSetting', key: 'compactionLimitTokens', value: 5_000_000 }), null);
+});

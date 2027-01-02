@@ -28,9 +28,11 @@ import {
 import { toDayKey } from '../core/format';
 import {
   AccountInfo,
+  DEFAULT_COMPACTION_CEILING,
   ModelSpec,
   PickerModel,
   buildCatalog,
+  effectiveContextLimit,
   estimateCost,
   matchModelByName,
   mergePickerIntoCatalog,
@@ -72,6 +74,7 @@ import {
 export interface MonitorConfig extends SnippetPrefs {
   pollIntervalMs: number;
   warningThreshold: number;
+  compactionLimitTokens?: number;
   showQuota: boolean;
   maskPersonalInfo: boolean;
   maxPayloadMb: number;
@@ -1113,6 +1116,7 @@ export class Monitor {
     return {
       pollIntervalMs: config.pollIntervalMs,
       warningThreshold: config.warningThreshold,
+      compactionLimitTokens: config.compactionLimitTokens ?? DEFAULT_COMPACTION_CEILING,
       showQuota: config.showQuota,
       maskPersonalInfo: config.maskPersonalInfo,
       maxPayloadMb: config.maxPayloadMb,
@@ -1123,10 +1127,11 @@ export class Monitor {
 
   private buildSnapshot(): Snapshot {
     const prefs = this.prefs();
+    const compactionLimit = prefs.compactionLimitTokens ?? DEFAULT_COMPACTION_CEILING;
     const focus = this.focusInstance();
     const active =
       focus?.conversations.find((conversation) => conversation.id === focus.activeConversationId) ?? null;
-    const conversationView = active ? this.buildConversationView(active) : null;
+    const conversationView = active ? this.buildConversationView(active, compactionLimit) : null;
     const composerRaw = focus && Date.now() - (focus.observedAt ?? 0) < 5_000 ? focus.observedModelName ?? null : null;
     const composerSpec = composerRaw ? matchModelByName(composerRaw, this.catalog, this.picker) : null;
     const composerModelName = composerSpec?.name ?? composerRaw;
@@ -1150,14 +1155,14 @@ export class Monitor {
       status: this.deriveStatus(focus, active),
       backend: focus ? this.toBackendView(focus.status, true) : null,
       backends: this.buildBackendViews(),
-      instances: this.buildInstanceViews(),
+      instances: this.buildInstanceViews(compactionLimit),
       conversation: conversationView,
       pinnedConversationId: this.pinnedConversationId,
       composerModelName,
       sessions: focus
         ? focus.conversations
             .slice(0, SESSION_LIMIT)
-            .map((conversation) => this.buildSessionRow(conversation, focus))
+            .map((conversation) => this.buildSessionRow(conversation, focus, compactionLimit))
         : [],
       models: this.buildModelRows(activeQuotaModelId),
       account: this.account,
@@ -1193,7 +1198,7 @@ export class Monitor {
       focus.conversations.length === 0 ? 'no-conversation' : 'connecting';
   }
 
-  private buildInstanceViews(): InstanceView[] {
+  private buildInstanceViews(compactionLimit: number): InstanceView[] {
     const views: InstanceView[] = [];
     for (const state of this.instances.values()) {
       if (!state.status.reachable) {
@@ -1208,7 +1213,7 @@ export class Monitor {
         quota: this.quotaForBackend(state.target.id),
         backend: this.toBackendView(state.status, state.target.id === this.focusTargetId),
         status: conversation ? 'ok' : 'no-conversation',
-        conversation: conversation ? this.buildConversationView(conversation) : null,
+        conversation: conversation ? this.buildConversationView(conversation, compactionLimit) : null,
         observedConversationId: state.observedConversationId,
         composerModelName,
         viewState: freshObservation ? state.observationState : 'unknown',
@@ -1222,14 +1227,16 @@ export class Monitor {
     });
   }
 
-  private buildConversationView(conversation: TrajectorySummary): ConversationView {
+  private buildConversationView(conversation: TrajectorySummary, compactionLimit: number): ConversationView {
     const cached = this.analysisCache.get(conversation.id);
     const analysis = cached?.analysis ?? null;
     const modelId = analysis?.modelId ?? null;
     const spec = resolveModel(modelId, this.catalog);
     const selectedModelId = analysis?.selectedModelId ?? modelId;
     const selectedSpec = resolveModel(selectedModelId, this.catalog);
-    const capacity = spec?.contextLimit ?? null;
+    const rawCapacity = spec?.contextLimit ?? null;
+    const capacity = effectiveContextLimit(rawCapacity, compactionLimit);
+    const compactionCapped = Boolean(rawCapacity !== null && capacity !== null && rawCapacity > capacity);
     const used = analysis?.used ?? null;
     const costTokens = analysis?.totals;
 
@@ -1239,6 +1246,8 @@ export class Monitor {
       usage = {
         used,
         capacity,
+        rawCapacity,
+        compactionCapped,
         percent: capacity && capacity > 0 ? (used / capacity) * 100 : null,
         remaining,
         input: analysis.measured?.input ?? 0,
@@ -1281,11 +1290,11 @@ export class Monitor {
     };
   }
 
-  private buildSessionRow(conversation: TrajectorySummary, instance: InstanceState): SessionRow {
+  private buildSessionRow(conversation: TrajectorySummary, instance: InstanceState, compactionLimit: number): SessionRow {
     const cached = this.analysisCache.get(conversation.id);
     const analysis = cached?.analysis ?? null;
     const spec = resolveModel(analysis?.modelId ?? null, this.catalog);
-    const capacity = spec?.contextLimit ?? null;
+    const capacity = effectiveContextLimit(spec?.contextLimit ?? null, compactionLimit);
     const used = analysis?.used ?? null;
 
     return {

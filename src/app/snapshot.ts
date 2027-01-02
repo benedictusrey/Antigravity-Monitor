@@ -46,6 +46,10 @@ export interface BackendView {
 export interface UsageView {
   used: number;
   capacity: number | null;
+  /** Uncapped model context limit reported by the backend catalogue. */
+  rawCapacity?: number | null;
+  /** True when `capacity` reflects the active pre-compaction ceiling below `rawCapacity`. */
+  compactionCapped?: boolean;
   percent: number | null;
   remaining: number | null;
   input: number;
@@ -122,6 +126,7 @@ export interface ModelRow {
 export interface SnapshotPrefs extends SnippetPrefs {
   pollIntervalMs: number;
   warningThreshold: number;
+  compactionLimitTokens?: number;
   showQuota: boolean;
   maskPersonalInfo: boolean;
   maxPayloadMb: number;

@@ -128,3 +128,11 @@ test('sanitiseBuckets prunes entries older than the 120-day retention window whi
   assert.equal(buckets.has('2020-01-01|OLD_MODEL'), false);
   assert.deepEqual(buckets.get(todayKey), { input: 10, cacheRead: 20, cacheCreate: 0, output: 5 });
 });
+
+test('mergeConfig preserves valid compactionLimitTokens and clamps out-of-range values', async () => {
+  const { mergeConfig } = await loadStateModule();
+  const base = { ...DEFAULTS, compactionLimitTokens: 512_000 };
+  assert.equal(mergeConfig(base, { compactionLimitTokens: 0 }).compactionLimitTokens, 0);
+  assert.equal(mergeConfig(base, { compactionLimitTokens: 400_000 }).compactionLimitTokens, 400_000);
+  assert.equal(mergeConfig(base, { compactionLimitTokens: 9_999_999 }).compactionLimitTokens, 2_000_000);
+});
