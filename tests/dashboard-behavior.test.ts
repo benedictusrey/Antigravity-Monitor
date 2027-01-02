@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const dashboardJs = fs.readFileSync(path.join(ROOT, 'media', 'dashboard.js'), 'utf8');
+const dashboardCss = fs.readFileSync(path.join(ROOT, 'media', 'dashboard.css'), 'utf8');
 
 test('dashboard ticks live timestamps in place without calling full renderActivePane every second', () => {
   assert.doesNotMatch(dashboardJs, /setInterval\([\s\S]{0,120}renderActivePane\(\)[\s\S]{0,40}1000\)/);
@@ -21,4 +22,14 @@ test('dashboard surfaces context headroom turns remaining, segmented displayMode
   assert.match(dashboardJs, /avgDeltaPerTurn/);
   assert.match(dashboardJs, /event\.key === '\/'/);
   assert.match(dashboardJs, /type:\s*'segmented'/);
+});
+
+test('dashboard CSS defines specular optical tokens, AA muted contrast, headroom pill, and narrow mcp-app pane polish', () => {
+  assert.match(dashboardCss, /--specular:/);
+  assert.match(dashboardCss, /--well-shadow:/);
+  assert.match(dashboardCss, /#9aa3b5/);
+  assert.match(dashboardCss, /#4b5568/);
+  assert.match(dashboardCss, /\.headroom-pill\s*\{/);
+  assert.match(dashboardCss, /body\[data-host="mcp-app"\]/);
+  assert.match(dashboardCss, /prefers-reduced-motion:\s*reduce/);
 });
