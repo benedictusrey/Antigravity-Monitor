@@ -1,6 +1,6 @@
 # Antigravity Monitor user guide
 
-This guide covers v1.4.0. On Antigravity Desktop, the bundled Antigravity plugin exposes **Antigravity Monitor** directly inside the side panel and left sidebar via MCP Apps (`SessionStart` + `PreInvocation` token bridge) with zero relaunching needed. On Antigravity IDE and VS Code, the native VSIX extension shows a live status bar + dashboard (automatically bridging to the background companion on `127.0.0.1:4599` when needed — no IDE relaunch required).
+This guide covers v1.5.0. On Antigravity Desktop, the bundled Antigravity plugin exposes **Antigravity Monitor** directly inside the side panel and left sidebar via MCP Apps (`SessionStart` + `PreInvocation` token bridge) with zero relaunching needed. On Antigravity IDE and VS Code, the native VSIX extension shows a live status bar + dashboard (automatically bridging to the background companion on `127.0.0.1:4599` when needed — no IDE relaunch required).
 
 ## Install and update
 
@@ -8,7 +8,7 @@ Extract the complete companion ZIP. Install Node.js 22 or newer, then run the in
 
 The installer copies a stable runtime, preserves settings, creates startup integration, and starts the companion. Re-run it to update an existing installation. It identifies the monitor before stopping a process on port 4599 and saves the previous runtime as a backup. Do not run it with administrator or sudo privileges.
 
-Native editor extension installation depends on finding the editor CLI. If skipped, use **Extensions: Install from VSIX** inside the editor and select `antigravity-monitor-1.4.0.vsix`. Reload editor windows after installation.
+Native editor extension installation depends on finding the editor CLI. If skipped, use **Extensions: Install from VSIX** inside the editor and select `antigravity-monitor-1.5.0.vsix`. Reload editor windows after installation.
 
 macOS and Linux installation code is included, with native platform acceptance still pending. macOS installation requires a logged-in graphical session for the user LaunchAgent. Linux startup requires a desktop session that supports XDG autostart; it is not a system service.
 

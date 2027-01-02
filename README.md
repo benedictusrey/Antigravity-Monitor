@@ -13,13 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/benedictusrey/Antigravity-Monitor/releases"><img src="https://img.shields.io/badge/release-v1.4.0-4daafc?style=flat-square" alt="v1.4.0 release"></a>
+  <a href="https://github.com/benedictusrey/Antigravity-Monitor/releases"><img src="https://img.shields.io/badge/release-v1.5.0-4daafc?style=flat-square" alt="v1.5.0 release"></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square" alt="Requires Node.js 22 or newer"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4daafc?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/benedictusrey/Antigravity-Monitor/releases/tag/v1.4.0">Download v1.4.0</a> ·
+  <a href="https://github.com/benedictusrey/Antigravity-Monitor/releases/tag/v1.5.0">Download v1.5.0</a> ·
   <a href="USER_GUIDE.md">User guide</a> ·
   <a href="PRIVACY.md">Privacy</a> ·
   <a href="https://github.com/benedictusrey/Antigravity-Monitor/actions/workflows/ci.yml">Build checks</a> ·
@@ -32,7 +32,7 @@ Antigravity Monitor adds a small composer readout, a detail card, an interactive
 
 ## Get started
 
-Download the archive for your OS (**Antigravity-Monitor-1.4.0-windows.zip**, **Antigravity-Monitor-1.4.0-macos.zip**, or **Antigravity-Monitor-1.4.0-linux.zip**), or **Antigravity-Monitor-1.4.0-companion.zip** for all platforms together, extract the entire folder, and keep its files together. Install [Node.js 22 or newer](https://nodejs.org/) first. No administrator or sudo access is needed.
+Download the archive for your OS (**Antigravity-Monitor-1.5.0-windows.zip**, **Antigravity-Monitor-1.5.0-macos.zip**, or **Antigravity-Monitor-1.5.0-linux.zip**), or **Antigravity-Monitor-1.5.0-companion.zip** for all platforms together, extract the entire folder, and keep its files together. Install [Node.js 22 or newer](https://nodejs.org/) first. No administrator or sudo access is needed.
 
 | Platform | Install from the extracted folder | Startup |
 |---|---|---|
@@ -100,7 +100,7 @@ npm run package
 
 The companion has no third-party runtime dependencies. Development tools are pinned in the lockfile. Run `npm run live` against a running Antigravity backend for local integration checks; its diagnostic output may include conversation titles.
 
-See [Architecture](docs/ARCHITECTURE.md), [Audit and validation](docs/AUDIT.md), and [Release preparation](RELEASING.md) for implementation details and verification limits. The source, extension package, companion, plugin, and current release files use **v1.4.0**.
+See [Architecture](docs/ARCHITECTURE.md), [Audit and validation](docs/AUDIT.md), and [Release preparation](RELEASING.md) for implementation details and verification limits. The source, extension package, companion, plugin, and current release files use **v1.5.0**.
 
 On Windows, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows-launchers.ps1` before installing from source or building a complete companion release. Building needs the Windows .NET Framework C# compiler. Downloaded packages already contain the launchers and need no compiler. Run `scripts/check-windows-launchers.ps1` to verify embedded icons and launch targets.
 

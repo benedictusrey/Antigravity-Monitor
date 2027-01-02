@@ -1,6 +1,17 @@
-# v1.4.0 release audit
+# v1.5.0 release audit
 
-Date: 28 November 2026 (updating the 23 November 2026 v1.3.0, 19 November 2026 v1.2.0, 17 November 2026 v1.1.0, and 6 November 2026 v1.0.0 baselines).
+Date: 3 January 2027 (updating the 28 November 2026 v1.4.0, 23 November 2026 v1.3.0, 19 November 2026 v1.2.0, 17 November 2026 v1.1.0, and 6 November 2026 v1.0.0 baselines).
+
+## v1.5.0 Findings fixed
+
+| Priority | Concrete failure | Fix and evidence |
+|---|---|---|
+| Critical | `tools/install-windows.ps1` blocked on `Start-Process ... --companion -Wait`, hanging `Install Antigravity Monitor.cmd` indefinitely after VSIX installation due to inherited console handles. | Launched the companion detached via `Start-ScheduledTask` (with non-`-Wait` WinExe fallback) and polled `http://127.0.0.1:4599/api/health` for version/build readiness while keeping `-NoNewWindow` in `tools/start-companion.ps1` to prevent Windows 11 Terminal flashes. Verified via `tests/mcp-app.test.ts`, `tests/platform.test.ts`, and a live 18s exit-code-`0` Windows installation. |
+| High | Flagship Gemini models advertised `1,048,576` raw capacity while Antigravity auto-compacts around `485k–512k`, hiding imminent compaction; naive `Number(...)` config parsing risked coercing `null`/`""`/`false` to `0`. | Added `DEFAULT_COMPACTION_CEILING = 512_000`, `effectiveContextLimit()`, `rawCapacity`, `compactionCapped`, and configurable `compactionLimitTokens` (`0` = raw model window) with strict `typeof === 'number'` (`tools/state.mjs`) and empty-string (`media/dashboard.js`) guards. Verified across `tests/models.test.ts`, `tests/messages.test.ts`, `tests/state.test.ts`, and live `/api/snapshot` (`capacity=512000`, `rawCapacity=1048576`, `compactionCapped=True`). |
+| High | Clicking **Dashboard** inside the inline composer card clicked `[data-testid="plugin-sidebar-mcp-app-item"]`, jumping away from the active conversation; global DOM fallbacks could match stray main-pane buttons; tray click did not open a fresh session with standby Monitor. | Removed `findSidebarPluginItem()`, excluded `[data-testid="sidebar-split"]` / `[data-testid="plugin-sidebar-sortable-item"]`, scoped `findPluginLauncherInSidePanel()` & `findBrowserCard()` strictly to `findAuxPanelRoot()`, and added `openNewSessionWithMonitor` wired to Windows tray click + primary menu item (`tools/cdp-badge.mjs`, `tools/monitor-server.mjs`, `tools/windows-launcher.cs`). Verified via VM execution in `tests/injector-target.test.ts`. |
+| High | Historical daily usage buckets were repriced against wall-clock `Date.now()`, VSIX companion fallback could freeze or resurrect across stop/restart races, and MCP App state flushes could overwrite companion buckets/config keys. | Anchored `summariseUsage()` to each bucket's UTC date (`src/core/usage.ts`), added `companionGeneration` + active-request cancellation + 2-miss unfreeze in `src/app/extension.ts`, and added `mergeStateBuckets()` + `mergeStateConfig()` in `tools/mcp-app-server.mjs`. |
+| Medium | Untrusted conversation titles with `\r`/`\n` or `$(codicon)` tokens could break IDE Markdown tables or inject icons; weekly quota countdown lacked a `Number.isFinite` guard; `color-mix(in srgb, ...)` broke `rgba?` luminance detection in Chromium. | Hardened `escapeMarkdown()` with newline collapse + CommonMark-safe `\\$(` escape (`src/core/presentation.ts`), added finite weekly reset guards (`src/app/statusbar.ts`), added `color(srgb ...)` parsing in `syncCardSurfaceTone()` (`tools/cdp-badge.mjs`, `VERSION = 34`), clipped `DrawBreakdownBar` in `tools/windows-flyout.cs`, and added DPI scaling + bounce-guarded auto-dismiss + Pin/Copy actions. |
+| Medium | **284 / 284** automated tests pass (`npm test`), Windows launcher checks (`scripts/check-windows-launchers.ps1`) pass at `v1.5.0`, `npm audit` reports 0 vulnerabilities, and `release/v1.5.0/` archives + `SHA256SUMS.txt` are verified. | — |
 
 ## v1.4.0 Findings fixed
 
@@ -69,11 +80,11 @@ The v1.2.0 audit below remains the record of earlier conditions.
 
 ## Validation
 
-- TypeScript compilation and **214 automated tests passed**, with no skips or failures (`npm test`).
-- Contrast check (`antislop-human/contrast-check.py`): all **16** dark and light pairs PASS WCAG AA (minimum ratio `4.96:1`), and v1.4.0 live UI audit (`impeccable detect --json "http://127.0.0.1:4599"`) returned `[]` (**0** errors, **0** warnings).
-- Live backend verification (`npm run live`) ran against local `Antigravity.exe` (`https:50890`) with `Gemini Models`, `Claude and GPT models`, and `Gemini 4 Argon` quota pools (`24` picker models).
-- Windows launcher build and check scripts verified embedded icons, `v1.2.0` product metadata, launch targets, and missing-file guards.
-- Local Windows installation and companion restart persisted preferences (`HKCU\...\Run` + Startup shortcut + top-level and folder `Antigravity (with Monitor).lnk` shortcuts + VSIX); live Electron CDP inline badge attachment verified (`attached: 1`, `probedPages: 5`), and `v1.2.0` archives, VSIX contents, normalized `/` ZIP headers, POSIX `0100755` bits, and `SHA256SUMS.txt` were verified after packaging.
+- TypeScript compilation, `esbuild` bundling (`media/mcp-app-bridge.js`), and **284 automated tests passed**, with no skips or failures (`npm test`).
+- Contrast check (`antislop-human/contrast-check.py`): all **16** dark and light pairs PASS WCAG AA (minimum ratio `4.96:1`, `--muted` upgraded to `7.13:1` dark / `7.50:1` light), and live UI audit (`impeccable detect --json "http://127.0.0.1:4599"`) returned `[]` (**0** errors, **0** warnings).
+- Live backend verification (`http://127.0.0.1:4599/api/snapshot`) verified live `Antigravity.exe` telemetry with `512,000` compaction ceiling (`rawCapacity=1,048,576`, `compactionCapped=True`, `badge=attached(1)`).
+- Windows launcher build and check scripts verified embedded icons, `v1.5.0` product metadata, DPI/bounce-guard/compaction parsing, launch targets, and missing-file guards (`scripts/check-windows-launchers.ps1`).
+- Local Windows installation (`tools/install-windows.ps1`) completed cleanly in 18s (exit code `0`, zero console hang), installing the Antigravity Plugin, Antigravity IDE VSIX, VS Code VSIX, scheduled task, and companion; `v1.5.0` archives, VSIX contents, normalized `/` ZIP headers, POSIX `0100755` bits, and `SHA256SUMS.txt` were verified after packaging.
 - The isolated companion process test covers hostile Host, cross-origin and non-JSON commands, malformed URLs, invalid assets, and custom preferences retained after a real process restart. It uses temporary platform-specific data paths.
 - Atomic-write failure preserves the prior JSON. Loopback RPC rejection is verified for HTTP and HTTPS before credentials are sent.
 - Browser checks cover all four dashboard tabs, keyboard navigation, six snippet choices, immediate preview, saved acknowledgements, empty-choice fallback, model and route switches, and expiry without new snapshots.

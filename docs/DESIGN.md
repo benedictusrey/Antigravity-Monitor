@@ -1,32 +1,31 @@
-# v1.2.0 interface and visual design
+# v1.5.0 interface and visual design
 
-The main question is: does this reading belong to the conversation on screen?
+The main question is: does this reading belong to the conversation on screen, and how close is the session to compaction?
 
-Objects: a renderer, its backend port, visible conversation identity, parent/subagent hierarchy, context used/remaining, output speed (`tok/s`), token composition (fresh input, cache read, cache write, output), measurement source, model quota pool, weekly account quota, and reading time. New thread, switching, unknown selection, disconnected (`Standby`), and measured conversation are separate states. Missing readings never mean zero usage or full quota.
+Objects: a renderer, its backend port, visible conversation identity, parent/subagent hierarchy, context used/remaining against the active `512k` pre-compaction ceiling (with raw `1M` model capacity surfaced transparently), estimated turns remaining (`~N turns left` / `~999+`), output speed (`tok/s`), token composition (fresh input, cache read, cache write, output), measurement source, model quota pool, weekly account quota, and reading time. New thread, switching, unknown selection, disconnected (`Standby`), authorization needed, and measured conversation are separate states. Missing readings never mean zero usage or full quota.
 
-Chosen direction: `data-terminal` architectural layout with crisp `1px` hairline divisions (`--border`, `--rule`) and a sliding `2px` `--accent` `#tab-indicator`, eliminating padded card voids while keeping host `--vscode-*` overrides intact for light, dark, and high-contrast themes. Wide viewports pair the `36px` context figure, `scaleX`-composited threshold ruler (with quarter, `warn`, and `crit` ticks), and composition bar flush against side-by-side `5-hour` / `Weekly` `scaleX` quota gauges, followed by a 4-cell KPI strip (`Output speed`, `Cache hit ratio`, `Session API equiv.`, `Observed today`), a balanced `Session ledger` / `Daily usage` split (with interactive hover/focus bar readout), tactile `.switch` toggles in Settings, and a topbar `Copy` summary button.
+Chosen direction: **70 / 20 / 10 precision fusion** — 70% Swiss Precision Instrument (`1px` architectural hairlines, strict `4px/8px` cadence, `tabular-nums` monospace telemetry, zero decorative eyebrows), 20% Tactile Hardware Studio (recessed gauge troughs, concentric radii `10px / 6px / 5px` dashboard and `14px / 10px / 8px` composer popover, calibrated ruler ticks, segmented controls), and 10% Atmospheric Optical Glass (subtle top radial studio illumination on the Hero Context stage, Plane 05 `backdrop-filter: blur(18px) saturate(145%)` with opaque legibility fallback on Composer Card `v34`, `1px` specular catch-light borders). Host `--vscode-*` overrides stay intact for dark, light (`vscode-light`), and high-contrast themes.
 
-Tokens: dark ground `#0e1014`, surface `#14171f`, alt `#1a1e28`, border `#232735`, rule `#1c202c`, text `#f2f4f8`, muted `#8f96a8`, signal blue `#4f94e8`; light ground `#f2f4f8`, surface `#ffffff`, alt `#eef1f6`, border `#d5dbe6`, rule `#e4e8f0`, text `#111318`, muted `#505766`, signal blue `#0b5ed7`. Tabular figures everywhere; no remote fonts, no resting shadows, no gradients. Dial: ENERGY 2 / RHYTHM 2 / MOTION 2.
+Tokens: dark ground `#0a0c11`, surface `#121620`, elevated `#171c29`, alt `#0e1119`, border `#222938`, rule `#1a202d`, text `#f2f5fa`, muted `#9aa3b5` (`7.13:1` AA), accent `#559bf0`; light ground `#f1f4f9`, surface `#ffffff`, alt `#f4f7fc`, border `#d5dde9`, rule `#e4eaf3`, text `#101623`, muted `#4b5568` (`7.50:1` AA), accent `#145cd0`. Tabular figures everywhere; no remote fonts, GPU-only motion (`transform`, `opacity`), and full `prefers-reduced-motion: reduce` support.
 
-The visible conversation state becomes the card's primary reading. This differs from the old percentage-first design: a new thread is named explicitly rather than represented by an old percentage or invented zero.
+Wide viewports pair the `44px` context figure (`34px` in compact `mcp-app` / `panel=1` side panels), `512.0k ceiling` badge, `13px` recessed `scaleX` ruler (with quarter, `warn`, and `crit` ticks), `~N turns left` headroom pill, and 4-segment composition bar flush against side-by-side `5-hour` / `Weekly` quota gauges, followed by a 4-cell KPI strip (`Output speed`, `Cache hit ratio`, `Session API equiv.`, `Observed today`) and a balanced `Session ledger` / gradient `Daily usage` split. Live countdowns and activity ages tick in place without DOM teardowns.
 
-Compact layout, left aligned:
+The inline composer popover (`VERSION = 34`, `372px`) opens as a Plane 05 Optical Glass card anchored above the composer pill with batched `(left, top)` position tracking:
 
-    App                         source
+    Account / App               source chip
     Conversation title / New thread
-    Context percentage OR readiness state
-    Used / capacity             Remaining
-    Model                       value
-    5-hour quota                remaining/reset
-    Weekly quota                remaining/reset
-    Weekly source / last checked
-    Display controls
-    Copy                        Refresh
+    Context percentage          Used / 512.0k
+                                512.0k ceiling · 1.0M raw
+    Recessed progress bar + warn tick
+    Remaining                   ~N turns left
+    4-segment breakdown bar (with hover titles) + Cache hit / tok/s
+    [ 5-hour quota tile ]       [ Weekly quota tile ]
+    Model / Quota model / Updated
+    Essentials | Full | Custom  Fields ▾
+    Dashboard ↗ (side panel)    Copy   Refresh
 
-Both quota windows use the local RetrieveUserQuotaSummary request verified in the installed app's Usage menu implementation. Keep Gemini and Claude/GPT groups separate. Poll independently every five seconds, retain source timestamps on failures, and age readings locally. Cached values expire after 30 seconds or at reset. No account Settings interaction or remote API is required. The selected composer model determines quota identity; measured context retains its response model.
+Clicking **Dashboard ↗** opens or focuses **Antigravity Monitor** strictly inside the active session's right-hand auxiliary side panel (never jumping away to the left-sidebar global plugin view). On Windows, left-clicking the system tray opens a fresh Antigravity session with **Antigravity Monitor** standby in its side panel, while **Open Monitor Dashboard** toggles the DPI-scaled native Win32 / GDI+ flyout (clipped rounded breakdown bar, subtle hero top gradient, Pin toggle, Copy action, 250ms click-outside debounce).
 
-Six native checkbox controls customize the small snippet inside a collapsed details section. Essentials and Full remain presets. Dashboard controls share the same setting keys; native editor preferences remain scoped to their own installation. Preserve a clickable Monitor fallback when all fields are hidden.
+Both quota windows use the local `RetrieveUserQuotaSummary` request verified in Antigravity. Gemini and Claude/GPT groups remain separate, polling every five seconds with independent freshness and expiry (30s or at reset). Seven native checkbox controls customize the inline snippet (`Fields ▾` / Settings) with single-key writes; Essentials and Full remain quick presets.
 
-The logo combines an upward folded mark with three measured telemetry bars. The SVG is the scalable source; the PNG is rendered from it. Release banners use actual app screenshots and no version text. The captured new-thread state is retained rather than inventing a populated conversation for marketing.
-
-Review against brief: remove nested fact boxes and tiny uppercase labels; keep the host's neutral appearance. The distinguishing element is the visible-conversation state, with account quota independent from conversation context. Color marks data or risk, not navigation. User-triggered transitions only; reduced motion disables travel.
+The logo combines an upward folded mark with three measured telemetry bars. Release banners use actual app screenshots with no embedded version text. Color marks data or risk, not decoration; reduced motion disables transitions cleanly.
