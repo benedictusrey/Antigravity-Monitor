@@ -47,7 +47,7 @@ export const PROBE = `(function(){
 })()`;
 
 /** Bump when the injected script changes; the guard below is built from it. */
-const VERSION = 33;
+const VERSION = 34;
 
 export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl, options) {
     var base = (targetUrl || 'http://127.0.0.1:4599').replace(/\\/+$/, '');
@@ -234,6 +234,7 @@ export const INSTALL = `(function () {
     styleNode.setAttribute('data-agm-style', 'agm-card-style');
     styleNode.textContent = [
       '[data-agm-card]{--agm-ok:#34c785;--agm-warn:#e5ae42;--agm-danger:#ee5d72;--agm-accent:var(--ring,#559bf0)}',
+      '@supports(backdrop-filter:blur(1px)){[data-agm-card]{backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%);background:color-mix(in srgb,var(--popover,var(--card,#141821)) 88%,transparent)!important}}',
       '[data-agm-card][data-agm-light="1"]{--agm-ok:#107645;--agm-warn:#9f5d00;--agm-danger:#c42537;--agm-accent:#145cd0}',
       '@media(prefers-color-scheme:light){[data-agm-card]:not([data-agm-light="0"]){--agm-ok:#107645;--agm-warn:#9f5d00;--agm-danger:#c42537;--agm-accent:#145cd0}}',
       '[data-agm-card] .agm-chip[data-agm-tone="measured"]{color:var(--agm-ok);border-color:color-mix(in srgb,var(--agm-ok) 45%,transparent)}',
@@ -267,6 +268,8 @@ export const INSTALL = `(function () {
   var open = false;
   var customizeOpen = false;
   var lastCardHeight = 0;
+  var lastPillLeft = -9999;
+  var lastPillTop = -9999;
   var emailRevealed = null;
   var refreshRequested = false;
   var copyTimer = null;
@@ -568,7 +571,7 @@ export const INSTALL = `(function () {
   }
 
   function quotaTile(labelText) {
-    var tile = mk('div', 'display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:9px;background:var(--secondary,rgba(128,128,128,0.1));border:1px solid var(--border,rgba(128,128,128,0.16));min-width:0');
+    var tile = mk('div', 'display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:10px;background:var(--secondary,rgba(128,128,128,0.1));border:1px solid var(--border,rgba(128,128,128,0.16));min-width:0');
     var top = mk('div', 'display:flex;align-items:baseline;justify-content:space-between;gap:6px');
     var name = mk('span', 'color:var(--muted-foreground,#9aa3b5);font-size:11.5px;font-weight:500', labelText);
     var value = mk('span', 'color:var(--foreground,currentColor);font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap');
@@ -669,12 +672,16 @@ export const INSTALL = `(function () {
     head.appendChild(chip);
 
     // Hero context surface
-    var heroBox = mk('div', 'margin-top:11px;padding:11px 12px;border-radius:10px;background:var(--secondary,rgba(128,128,128,0.09));border:1px solid var(--border,rgba(128,128,128,0.16));display:flex;flex-direction:column;gap:8px');
+    var heroBox = mk('div', 'margin-top:11px;padding:11px 12px;border-radius:10px;background:var(--secondary,rgba(128,128,128,0.09));background-image:radial-gradient(ellipse 85% 65% at 15% 0%,color-mix(in srgb,var(--ring,#559bf0) 9%,transparent),transparent 72%);border:1px solid var(--border,rgba(128,128,128,0.16));display:flex;flex-direction:column;gap:8px');
     var heroTop = mk('div', 'display:flex;align-items:baseline;justify-content:space-between;gap:10px');
     var percent = mk('div', 'font-size:26px;font-weight:700;letter-spacing:-0.03em;line-height:1;font-variant-numeric:tabular-nums');
+    var volumeStack = mk('div', 'display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0');
     var volume = mk('span', 'font-size:12px;color:var(--muted-foreground,#9aa3b5);font-variant-numeric:tabular-nums;text-align:right');
+    var ceiling = mk('span', 'font-size:10.5px;color:var(--muted-foreground,#9aa3b5);font-variant-numeric:tabular-nums;text-align:right;opacity:0.86;display:none');
+    volumeStack.appendChild(volume);
+    volumeStack.appendChild(ceiling);
     heroTop.appendChild(percent);
-    heroTop.appendChild(volume);
+    heroTop.appendChild(volumeStack);
 
     var track = mk('div', 'position:relative;height:7px;border-radius:999px;background:rgba(128,128,128,0.22);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,0.2)');
     var fill = mk('div', 'height:100%;width:100%;border-radius:999px;background:var(--ring,#559bf0);transform-origin:left center;transform:scaleX(0);box-shadow:inset 0 1px 0 rgba(255,255,255,0.25);transition:transform 240ms cubic-bezier(0.22,1,0.36,1),background-color 200ms ease');
@@ -870,6 +877,7 @@ export const INSTALL = `(function () {
       fill: fill,
       warnTick: warnTick,
       volume: volume,
+      ceiling: ceiling,
       remaining: remaining,
       headroom: headroom,
       segWrap: segWrap,
@@ -957,9 +965,19 @@ export const INSTALL = `(function () {
     if (!card || !open || !pill) return;
     var height = card.offsetHeight;
     var width = card.offsetWidth;
-    if (!force && lastCardHeight > 0 && Math.abs(height - lastCardHeight) <= 2) return;
-    lastCardHeight = height;
     var rect = pill.getBoundingClientRect();
+    if (
+      !force &&
+      lastCardHeight > 0 &&
+      Math.abs(height - lastCardHeight) <= 2 &&
+      Math.abs(rect.left - lastPillLeft) <= 2 &&
+      Math.abs(rect.top - lastPillTop) <= 2
+    ) {
+      return;
+    }
+    lastCardHeight = height;
+    lastPillLeft = rect.left;
+    lastPillTop = rect.top;
 
     var top = rect.top - height - 10;
     if (top < 8) top = rect.bottom + 10;
@@ -1023,6 +1041,14 @@ export const INSTALL = `(function () {
     }
 
     cardParts.volume.textContent = values.volumeText;
+    if (cardParts.ceiling) {
+      if (values.ceilingText) {
+        cardParts.ceiling.textContent = values.ceilingText;
+        cardParts.ceiling.style.display = 'block';
+      } else {
+        cardParts.ceiling.style.display = 'none';
+      }
+    }
     cardParts.remaining.textContent = values.remainingText || '';
     cardParts.remaining.style.display = values.remainingText ? '' : 'none';
     if (values.headroomText) {
@@ -1040,6 +1066,10 @@ export const INSTALL = `(function () {
       cardParts.segCache.style.width = ((segs.cacheRead / segTotal) * 100).toFixed(2) + '%';
       cardParts.segCreate.style.width = ((segs.cacheCreate / segTotal) * 100).toFixed(2) + '%';
       cardParts.segOutput.style.width = ((segs.output / segTotal) * 100).toFixed(2) + '%';
+      cardParts.segInput.title = 'Fresh input: ' + segs.input.toLocaleString();
+      cardParts.segCache.title = 'Cache read: ' + segs.cacheRead.toLocaleString();
+      cardParts.segCreate.title = 'Cache write: ' + segs.cacheCreate.toLocaleString();
+      cardParts.segOutput.title = 'Output: ' + segs.output.toLocaleString();
       cardParts.segLeft.textContent = values.cacheHitText ? 'Cache hit ' + values.cacheHitText : (values.breakdownText || '');
       cardParts.segRight.textContent = values.tokPerSecText || '';
     } else {
@@ -1089,6 +1119,8 @@ export const INSTALL = `(function () {
     if (!next || !last || !last.show) {
       open = false;
       lastCardHeight = 0;
+      lastPillLeft = -9999;
+      lastPillTop = -9999;
       if (card) {
         card.style.display = 'none';
         if (!reducedMotion) {
@@ -1107,6 +1139,8 @@ export const INSTALL = `(function () {
     if (!card) buildCard();
     open = true;
     lastCardHeight = 0;
+    lastPillLeft = -9999;
+    lastPillTop = -9999;
     card.style.display = 'block';
     renderCard();
     positionCard(true);
@@ -1467,8 +1501,9 @@ export function readRendererContext() {
   let port = local ? Number(url.port) || null : null;
   if (!port) {
     const cacheKey = url.origin + url.pathname;
+    const now = Date.now();
     const cached = typeof window !== 'undefined' ? window.__agmPortCache : null;
-    if (cached && cached.key === cacheKey && cached.port) {
+    if (cached && cached.key === cacheKey && cached.port && typeof cached.cachedAt === 'number' && now - cached.cachedAt < 15_000) {
       port = cached.port;
     } else {
       const counts = new Map();
@@ -1478,7 +1513,7 @@ export function readRendererContext() {
       }
       port = [...counts].sort((left, right) => right[1] - left[1])[0]?.[0] || null;
       if (typeof window !== 'undefined' && port) {
-        window.__agmPortCache = { key: cacheKey, port };
+        window.__agmPortCache = { key: cacheKey, port, cachedAt: now };
       }
     }
   }
@@ -2285,7 +2320,13 @@ export function toPayload(snapshot, app = null, modelNameOverride = null) {
       : null;
   const headroomText =
     typeof usage.estimatedTurnsLeft === 'number' && Number.isFinite(usage.estimatedTurnsLeft)
-      ? `~${usage.estimatedTurnsLeft} ${usage.estimatedTurnsLeft === 1 ? 'turn' : 'turns'} left`
+      ? usage.estimatedTurnsLeft >= 999
+        ? '~999+ turns left'
+        : `~${usage.estimatedTurnsLeft} ${usage.estimatedTurnsLeft === 1 ? 'turn' : 'turns'} left`
+      : null;
+  const ceilingText =
+    usage.compactionCapped && typeof usage.rawCapacity === 'number' && Number.isFinite(usage.rawCapacity) && usage.rawCapacity > 0
+      ? `${format(usage.capacity)} ceiling · ${format(usage.rawCapacity)} raw`
       : null;
   const segments =
     inputTokens + cacheReadTokens + cacheCreateTokens + outputTokens > 0
@@ -2311,6 +2352,7 @@ export function toPayload(snapshot, app = null, modelNameOverride = null) {
       warningThreshold: threshold,
       sourceLabel: estimated ? 'Estimated' : 'Measured',
       volumeText: `${format(usage.used)} / ${format(usage.capacity)}`,
+      ceilingText,
       remainingText:
         typeof usage.remaining === 'number' && Number.isFinite(usage.remaining)
           ? `${format(usage.remaining)} left`

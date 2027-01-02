@@ -453,7 +453,7 @@ test('toPayload includes headroom, cache hit, speed, and token breakdown segment
 test('injected card script bumps version, adds focus-visible styles, queues single snippet key, and avoids visibility flicker', async () => {
   const { INSTALL } = await loadBadgeModule();
   assert.doesNotThrow(() => new Function(INSTALL), 'INSTALL script must be valid JavaScript');
-  assert.match(INSTALL, /window\.__agmVersion === 33/);
+  assert.match(INSTALL, /window\.__agmVersion === 34/);
   assert.match(INSTALL, /agm-card-style/);
   assert.doesNotMatch(INSTALL, /Object\.keys\(fieldNames\)\.forEach\(function \(name\) \{ queueSetting\(name, prefs\[name\]\); \}\)/);
   assert.doesNotMatch(INSTALL, /card\.style\.visibility = 'hidden'/);
@@ -471,4 +471,26 @@ test('SIDE_PANEL_OPENER never clicks the left-sidebar global plugin item and sup
   assert.match(SIDE_PANEL_OPENER, /new-conversation-button/);
   assert.match(SIDE_PANEL_OPENER, /startNewSession/);
   assert.match(INSTALL, /__agmOpenNewSession/);
+});
+
+test('toPayload exposes 512k ceiling cue and ~999+ turns left when compaction-capped', async () => {
+  const { toPayload } = await loadBadgeModule();
+  const s = snapshot(36.6);
+  (s.conversation.usage as any).capacity = 512_000;
+  (s.conversation.usage as any).remaining = 324_801;
+  (s.conversation.usage as any).rawCapacity = 1_048_576;
+  (s.conversation.usage as any).compactionCapped = true;
+  (s.conversation.usage as any).estimatedTurnsLeft = 999;
+
+  const payload = toPayload(s);
+  assert.equal(payload.card.ceilingText, '512.0k ceiling · 1.0M raw');
+  assert.equal(payload.card.headroomText, '~999+ turns left');
+});
+
+test('composer badge v34 compiles cleanly, uses optical glass blur, and tracks pill position', async () => {
+  const { INSTALL } = await loadBadgeModule();
+  assert.doesNotThrow(() => new Function(INSTALL));
+  assert.match(INSTALL, /window\.__agmVersion === 34/);
+  assert.match(INSTALL, /backdrop-filter:\s*blur\(18px\)/);
+  assert.match(INSTALL, /lastPillLeft/);
 });
