@@ -188,7 +188,9 @@ export function tooltipFor(snapshot: Snapshot): vscode.MarkdownString {
   if (usage.remaining !== null) {
     const turns =
       typeof usage.estimatedTurnsLeft === 'number' && Number.isFinite(usage.estimatedTurnsLeft)
-        ? ` \u00b7 \`~${usage.estimatedTurnsLeft} ${usage.estimatedTurnsLeft === 1 ? 'turn' : 'turns'} left\``
+        ? usage.estimatedTurnsLeft >= 999
+          ? ' \u00b7 `~999+ turns left`'
+          : ` \u00b7 \`~${usage.estimatedTurnsLeft} ${usage.estimatedTurnsLeft === 1 ? 'turn' : 'turns'} left\``
         : '';
     tooltip.appendMarkdown(`\`${formatTokens(usage.remaining)}\` left${turns}\n`);
   }
@@ -196,7 +198,10 @@ export function tooltipFor(snapshot: Snapshot): vscode.MarkdownString {
   tooltip.appendMarkdown('\n| | |\n|:--|:--|\n');
   row(tooltip, STRINGS.tooltip.model, escapeMarkdown(conversation.modelName ?? conversation.modelId ?? 'Unknown'));
   if (usage.capacity !== null) {
-    row(tooltip, STRINGS.tooltip.capacity, `\`${formatExact(usage.capacity)}\` tokens`);
+    const capText = usage.compactionCapped && typeof usage.rawCapacity === 'number' && usage.rawCapacity > usage.capacity
+      ? `\`${formatExact(usage.capacity)}\` compaction ceiling (\`${formatTokens(usage.rawCapacity)}\` raw)`
+      : `\`${formatExact(usage.capacity)}\` tokens`;
+    row(tooltip, STRINGS.tooltip.capacity, capText);
   }
   if (typeof usage.tokPerSec === 'number' && usage.tokPerSec > 0) {
     row(tooltip, 'Output speed', `\`${formatRate(usage.tokPerSec)}\``);
@@ -225,11 +230,13 @@ export function tooltipFor(snapshot: Snapshot): vscode.MarkdownString {
     const quotaModel = conversation.selectedModelName ?? conversation.modelName;
     const weekly = quotaBucket(snapshot.quota, quotaModel, 'weekly');
     const wBar = weekly ? renderMeterBar(weekly.percent) : '';
+    const wReset = weekly?.resetsAt ? Date.parse(weekly.resetsAt) : NaN;
+    const wResetSuffix = Number.isFinite(wReset) ? `, ${STRINGS.tooltip.resetsIn} ${formatCountdown(wReset)}` : '';
     row(
       tooltip,
       'Weekly quota',
       weekly
-        ? `${wBar ? `\`${wBar}\` ` : ''}${formatPercent(weekly.percent!)} left${weekly.resetsAt ? `, resets in ${formatCountdown(Date.parse(weekly.resetsAt))}` : ''}`
+        ? `${wBar ? `\`${wBar}\` ` : ''}${formatPercent(weekly.percent!)} left${wResetSuffix}`
         : 'Unavailable',
     );
     row(tooltip, 'Quota group', escapeMarkdown(resolveQuotaGroup(snapshot.quota.groups, quotaModel)?.label ?? 'Not identified'));

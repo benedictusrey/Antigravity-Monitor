@@ -190,3 +190,44 @@ test('tooltip includes visual gauges, headroom, cache hit, and allowlisted actio
   assert.match(tip.value, /\[Open dashboard\]\(command:antigravityMonitor\.openDashboard\)/);
   assert.doesNotMatch(tip.value, /\[evil\]\(command:workbench\.action\.terminal\.new\)/);
 });
+
+test('tooltip surfaces 512k compaction ceiling, 999+ turns, guards invalid weekly reset timestamps, and neutralizes codicons/newlines', () => {
+  installVscodeMock(createVscodeMock());
+  const { tooltipFor } = require('../src/app/statusbar') as typeof import('../src/app/statusbar');
+  const base = snapshot();
+  const state = {
+    ...base,
+    quota: {
+      observedAt: Date.now(),
+      status: 'live',
+      error: null,
+      groups: [{
+        id: 'gemini',
+        label: 'Gemini Models',
+        buckets: [
+          { id: 'gemini-5h', window: '5h', percent: 80, enabled: true, resetsAt: null },
+          { id: 'gemini-weekly', window: 'weekly', percent: 92, enabled: true, resetsAt: 'not-a-date' },
+        ],
+      }],
+    },
+    conversation: {
+      ...base.conversation,
+      title: 'Bad\n$(flame) title',
+      usage: {
+        ...base.conversation.usage,
+        used: 120_000,
+        capacity: 512_000,
+        rawCapacity: 1_048_576,
+        compactionCapped: true,
+        remaining: 392_000,
+        percent: 23.4,
+        estimatedTurnsLeft: 999,
+      },
+    },
+  };
+  const value = (tooltipFor(state as never) as unknown as { value: string }).value;
+  assert.match(value, /512,000` compaction ceiling \(`1\.0M` raw\)/);
+  assert.match(value, /~999\+ turns left/);
+  assert.doesNotMatch(value, /resets in —/);
+  assert.doesNotMatch(value, /\$\(flame\)/);
+});
