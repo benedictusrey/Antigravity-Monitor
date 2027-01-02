@@ -40,6 +40,7 @@ test('dashboard surfaces 512k compaction ceiling, 999+ turns, compactionLimitTok
   assert.match(dashboardJs, /999\+/);
   assert.match(dashboardJs, /isContentEditable/);
   assert.match(dashboardJs, /forceShowSearch/);
+  assert.match(dashboardJs, /String\(input\.value\)\.trim\(\) === ''/);
 });
 
 test('dashboard CSS defines concentric radii, hero radial studio glow, and compaction ceiling badge', () => {

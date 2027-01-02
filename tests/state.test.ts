@@ -135,4 +135,7 @@ test('mergeConfig preserves valid compactionLimitTokens and clamps out-of-range 
   assert.equal(mergeConfig(base, { compactionLimitTokens: 0 }).compactionLimitTokens, 0);
   assert.equal(mergeConfig(base, { compactionLimitTokens: 400_000 }).compactionLimitTokens, 400_000);
   assert.equal(mergeConfig(base, { compactionLimitTokens: 9_999_999 }).compactionLimitTokens, 2_000_000);
+  assert.equal(mergeConfig(base, { compactionLimitTokens: null }).compactionLimitTokens, 512_000);
+  assert.equal(mergeConfig(base, { compactionLimitTokens: '' }).compactionLimitTokens, 512_000);
+  assert.equal(mergeConfig(base, { compactionLimitTokens: false }).compactionLimitTokens, 512_000);
 });

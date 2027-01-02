@@ -136,6 +136,7 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   };
 
   let chatClicked = false;
+  let mainPaneCardClicked = false;
   let tabClicked = false;
   let newTabClicked = false;
   let sidebarPluginClicked = false;
@@ -143,6 +144,7 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   let newSessionClicked = false;
 
   const chatBtn = mkEl({ text: 'Antigravity Monitor', closestSel: ['conversation-view'], onClick: () => { chatClicked = true; } });
+  const mainPaneCard = mkEl({ text: 'Antigravity Monitor', rect: { top: 240, left: 420 }, onClick: () => { mainPaneCardClicked = true; } });
   const sideTab = mkEl({ text: 'Antigravity Monitor', rect: { top: 36, left: 1200 }, onClick: () => { tabClicked = true; } });
   const sidePanelLauncher = mkEl({ text: 'Antigravity Monitor', rect: { top: 220, left: 1100 }, onClick: () => { sidePanelLauncherClicked = true; } });
   const newTabBtn = mkEl({ tid: 'side-panel-new-tab-button', onClick: () => { newTabClicked = true; } });
@@ -151,9 +153,19 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   const tabStrip: any = {
     contains: (target: any) => (hasTab && target === sideTab) || target === newTabBtn,
     querySelectorAll: () => (hasTab ? [sideTab] : []),
+    querySelector: () => null,
+    parentElement: null as any,
   };
+  const auxPanelRoot: any = {
+    contains: (target: any) => target === tabStrip || target === sideTab || target === newTabBtn || target === sidePanelLauncher,
+    querySelector: () => null,
+    querySelectorAll: () => (newTabClicked ? [sidePanelLauncher] : []),
+    parentElement: null,
+  };
+  tabStrip.parentElement = auxPanelRoot;
   newTabBtn.parentElement = tabStrip;
   sideTab.parentElement = tabStrip;
+  sidePanelLauncher.parentElement = auxPanelRoot;
 
   const sidebarPlugin = mkEl({
     tid: 'plugin-sidebar-mcp-app-item',
@@ -172,8 +184,8 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
     },
     querySelectorAll: (sel: string) => {
       if (sel.includes('plugin-sidebar-mcp-app-item')) return [sidebarPlugin];
-      if (hasTab) return [chatBtn, sidebarPlugin, sideTab];
-      return newTabClicked ? [chatBtn, sidebarPlugin, sidePanelLauncher] : [chatBtn, sidebarPlugin];
+      if (hasTab) return [chatBtn, mainPaneCard, sidebarPlugin, sideTab];
+      return newTabClicked ? [chatBtn, mainPaneCard, sidebarPlugin, sidePanelLauncher] : [chatBtn, mainPaneCard, sidebarPlugin];
     },
   };
 
@@ -189,6 +201,7 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   const res1 = await openFn('http://127.0.0.1:4599');
   assert.equal(res1, 'focused');
   assert.equal(chatClicked, false);
+  assert.equal(mainPaneCardClicked, false);
   assert.equal(sidebarPluginClicked, false);
   assert.equal(tabClicked, true);
   assert.equal(newTabClicked, false);
@@ -196,6 +209,7 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   hasTab = false;
   const res2 = await openFn('http://127.0.0.1:4599');
   assert.equal(res2, 'plugin-panel');
+  assert.equal(mainPaneCardClicked, false, 'must never click stray main-pane card outside aux side panel');
   assert.equal(sidebarPluginClicked, false, 'must never click left-sidebar global plugin');
   assert.equal(newTabClicked, true);
   assert.equal(sidePanelLauncherClicked, true);
@@ -205,6 +219,7 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   const res3 = await openFn('http://127.0.0.1:4599', { newSession: true });
   assert.equal(res3, 'plugin-panel');
   assert.equal(newSessionClicked, true, 'tray new-session flow must click new-conversation-button first');
+  assert.equal(mainPaneCardClicked, false);
   assert.equal(sidebarPluginClicked, false);
 });
 

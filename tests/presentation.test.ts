@@ -111,5 +111,5 @@ test('appLabel distinguishes the three installations', () => {
 
 test('escapeMarkdown neutralizes newlines and theme icon tokens while preserving normal punctuation', () => {
   assert.equal(escapeMarkdown('Gemini 3.8 (High)'), 'Gemini 3.8 (High)');
-  assert.equal(escapeMarkdown('Line 1\n| col |\r\n$(trash) icon'), 'Line 1 \\| col \\| $\\(trash) icon');
+  assert.equal(escapeMarkdown('Line 1\n| col |\r\n$(trash) icon'), 'Line 1 \\| col \\| \\\\$(trash) icon');
 });

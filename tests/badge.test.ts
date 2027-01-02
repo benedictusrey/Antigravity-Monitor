@@ -493,4 +493,5 @@ test('composer badge v34 compiles cleanly, uses optical glass blur, and tracks p
   assert.match(INSTALL, /window\.__agmVersion === 34/);
   assert.match(INSTALL, /backdrop-filter:\s*blur\(18px\)/);
   assert.match(INSTALL, /lastPillLeft/);
+  assert.match(INSTALL, /color\\\(srgb/);
 });

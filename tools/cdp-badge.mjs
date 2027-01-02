@@ -78,8 +78,26 @@ export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl, opt
       }
       return null;
     }
+    function findAuxPanelRoot() {
+      var anchor = document.querySelector('[data-testid="side-panel-tab-strip-scroller"]') ||
+        document.querySelector('[data-testid="side-panel-new-tab-button"]') ||
+        document.querySelector('[data-testid="browser-url-input"]');
+      if (!anchor) return null;
+      var root = anchor;
+      var cur = anchor.parentElement;
+      for (var depth = 0; depth < 6 && cur && cur !== document.body && cur !== document.documentElement; depth++) {
+        if (typeof cur.querySelector === 'function' && (cur.querySelector('[data-testid="conversation-view"]') || cur.querySelector('[data-testid="sidebar-split"]'))) {
+          break;
+        }
+        root = cur;
+        cur = cur.parentElement;
+      }
+      return root;
+    }
     function findPluginLauncherInSidePanel() {
-      var items = document.querySelectorAll('button, [role="menuitem"], [role="option"], a');
+      var auxRoot = findAuxPanelRoot();
+      if (!auxRoot || typeof auxRoot.querySelectorAll !== 'function') return null;
+      var items = auxRoot.querySelectorAll('button, [role="menuitem"], [role="option"], a');
       for (var i = 0; i < items.length; i++) {
         var el = items[i];
         if (isExcludedContainer(el) || el.offsetParent === null) continue;
@@ -107,7 +125,9 @@ export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl, opt
     function findBrowserCard() {
       var direct = document.querySelector('[data-testid="new-tab-card-new-preview"]');
       if (direct && direct.offsetParent !== null) return direct;
-      var items = document.querySelectorAll('button, [role="menuitem"], [role="option"]');
+      var auxRoot = findAuxPanelRoot();
+      if (!auxRoot || typeof auxRoot.querySelectorAll !== 'function') return null;
+      var items = auxRoot.querySelectorAll('button, [role="menuitem"], [role="option"]');
       for (var m = 0; m < items.length; m++) {
         var el = items[m];
         if (isExcludedContainer(el) || el.offsetParent === null) continue;
@@ -1014,9 +1034,17 @@ export const INSTALL = `(function () {
     function syncCardSurfaceTone() {
       try {
         var bg = window.getComputedStyle && window.getComputedStyle(card).backgroundColor;
+        var lum = null;
         var m = bg && /rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/.exec(bg);
         if (m) {
-          var lum = (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255;
+          lum = (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255;
+        } else {
+          var sm = bg && /color\\(srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)/.exec(bg);
+          if (sm) {
+            lum = 0.2126 * Number(sm[1]) + 0.7152 * Number(sm[2]) + 0.0722 * Number(sm[3]);
+          }
+        }
+        if (lum !== null && isFinite(lum)) {
           card.setAttribute('data-agm-light', lum > 0.55 ? '1' : '0');
         }
       } catch (_) {}

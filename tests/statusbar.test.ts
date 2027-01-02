@@ -229,5 +229,6 @@ test('tooltip surfaces 512k compaction ceiling, 999+ turns, guards invalid weekl
   assert.match(value, /512,000` compaction ceiling \(`1\.0M` raw\)/);
   assert.match(value, /~999\+ turns left/);
   assert.doesNotMatch(value, /resets in —/);
-  assert.doesNotMatch(value, /\$\(flame\)/);
+  assert.match(value, /\\\\\$\(flame\)/);
+  assert.doesNotMatch(value, /(?<!\\)\$\(flame\)/);
 });

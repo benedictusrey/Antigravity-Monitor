@@ -73,9 +73,9 @@ export function mergeConfig(defaults, stored) {
   }
 
   const number = (key, min, max) => {
-    const value = Number(stored[key]);
-    if (Number.isFinite(value)) {
-      next[key] = Math.min(max, Math.max(min, Math.round(value)));
+    const raw = stored[key];
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      next[key] = Math.min(max, Math.max(min, Math.round(raw)));
     }
   };
   number('pollIntervalMs', 1000, 60_000);

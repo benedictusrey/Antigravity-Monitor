@@ -106,7 +106,7 @@ export function escapeMarkdown(text: string): string {
   return text
     .replace(/[\r\n]+/g, ' ')
     .replace(/([\\`*_{}[\]|])/g, '\\$1')
-    .replace(/\$\(/g, '$\\(');
+    .replace(/\$\(/g, '\\\\$(');
 }
 
 /** One-line summary used as accessible text for the dashboard gauge. */

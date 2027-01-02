@@ -1863,6 +1863,10 @@
           attrs: { type: 'number', min: String(spec.min), max: String(spec.max), step: String(spec.step), 'aria-label': spec.label },
           on: {
             change: function () {
+              if (String(input.value).trim() === '') {
+                input.value = String(value);
+                return;
+              }
               const parsed = Number(input.value);
               if (!isFinite(parsed)) {
                 input.value = String(value);
