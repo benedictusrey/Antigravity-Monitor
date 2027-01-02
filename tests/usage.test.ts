@@ -79,3 +79,16 @@ test('malformed keys are ignored', () => {
   const summary = summariseUsage(buckets, 14, NOW);
   assert.equal(summary.todayTokens, 0);
 });
+
+test('historical buckets use the price effective on their bucket day across rate changes', () => {
+  const buckets = new Map();
+  addUsage(buckets, { day: '2026-12-31', modelId: 'MODEL_PLACEHOLDER_M318', input: 1_000_000, cacheRead: 0, cacheCreate: 0, output: 0 });
+  addUsage(buckets, { day: '2027-01-02', modelId: 'MODEL_PLACEHOLDER_M318', input: 1_000_000, cacheRead: 0, cacheCreate: 0, output: 0 });
+
+  const jan2 = new Date(2027, 0, 2, 12, 0, 0).getTime();
+  const summary = summariseUsage(buckets, 14, jan2);
+  const dec31 = summary.days.find((d) => d.day === '2026-12-31');
+  const jan02 = summary.days.find((d) => d.day === '2027-01-02');
+  assert.ok(Math.abs((dec31?.costUsd ?? 0) - 0.75) < 1e-9);
+  assert.ok(Math.abs((jan02?.costUsd ?? 0) - 1.5) < 1e-9);
+});

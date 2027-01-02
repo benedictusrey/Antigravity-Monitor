@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CompressionDetector, analyzeSteps, estimateTokens, parseModelUsage } from '../src/core/analysis';
+import { CompressionDetector, analyzeSteps, estimateTokens, estimateTurnsRemaining, parseModelUsage } from '../src/core/analysis';
 import {
   checkpointStep,
   generateImageStep,
@@ -330,4 +330,24 @@ test('analyzeSteps reads future response step types, token aliases, and requeste
   assert.equal(analysis.source, 'measured');
   assert.equal(analysis.modelId, 'MODEL_PLACEHOLDER_M532');
   assert.equal(analysis.selectedModelId, 'MODEL_PLACEHOLDER_M537');
+});
+
+test('avgDeltaPerTurn uses median of recent positive context deltas and ignores compressions', () => {
+  const steps = [
+    plannerStep({ input: 10_000, output: 1_000 }),
+    plannerStep({ input: 20_000, output: 1_000 }), // +10k
+    plannerStep({ input: 32_000, output: 1_000 }), // +12k
+    plannerStep({ input: 15_000, output: 1_000 }), // compression drop (ignored)
+    plannerStep({ input: 29_000, output: 1_000 }), // +14k
+  ];
+  const result = analyzeSteps(steps);
+  assert.equal(result.avgDeltaPerTurn, 12_000);
+  assert.equal(estimateTurnsRemaining(60_000, result.avgDeltaPerTurn), 5);
+  assert.equal(estimateTurnsRemaining(60_000, null), null);
+  assert.equal(estimateTurnsRemaining(0, 12_000), 0);
+});
+
+test('avgDeltaPerTurn is null when fewer than two measured responses exist', () => {
+  const result = analyzeSteps([plannerStep({ input: 10_000, output: 500 })]);
+  assert.equal(result.avgDeltaPerTurn, null);
 });

@@ -83,7 +83,12 @@ export function summariseUsage(
     const day = key.slice(0, separator);
     const modelId = key.slice(separator + 1);
     const tokens = bucket.input + bucket.cacheRead + bucket.cacheCreate + bucket.output;
-    const cost = estimateCost({ input: bucket.input, cacheRead: bucket.cacheRead, output: bucket.output }, modelId);
+    const dayMs = Date.parse(`${day}T12:00:00Z`);
+    const cost = estimateCost(
+      { input: bucket.input, cacheRead: bucket.cacheRead, output: bucket.output },
+      modelId,
+      Number.isFinite(dayMs) ? dayMs : nowMs,
+    );
 
     if (day.startsWith(monthPrefix)) {
       monthTokens += tokens;

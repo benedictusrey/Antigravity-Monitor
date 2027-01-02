@@ -53,6 +53,8 @@ export interface UsageView {
   cacheCreate: number;
   output: number;
   tokPerSec?: number | null;
+  avgDeltaPerTurn?: number | null;
+  estimatedTurnsLeft?: number | null;
   source: 'measured' | 'estimated';
   measuredAt: string | null;
 }

@@ -16,7 +16,7 @@
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 
-import { CompressionDetector, ConversationAnalysis, ConversationTotals, analyzeSteps } from '../core/analysis';
+import { CompressionDetector, ConversationAnalysis, ConversationTotals, analyzeSteps, estimateTurnsRemaining } from '../core/analysis';
 import {
   RawProcess,
   parsePosixOutput,
@@ -1235,16 +1235,19 @@ export class Monitor {
 
     let usage: UsageView | null = null;
     if (analysis && used !== null) {
+      const remaining = capacity !== null ? Math.max(0, capacity - used) : null;
       usage = {
         used,
         capacity,
         percent: capacity && capacity > 0 ? (used / capacity) * 100 : null,
-        remaining: capacity !== null ? Math.max(0, capacity - used) : null,
+        remaining,
         input: analysis.measured?.input ?? 0,
         cacheRead: analysis.measured?.cacheRead ?? 0,
         cacheCreate: analysis.measured?.cacheCreate ?? 0,
         output: analysis.measured?.output ?? 0,
         tokPerSec: analysis.measured?.tokPerSec ?? null,
+        avgDeltaPerTurn: analysis.avgDeltaPerTurn,
+        estimatedTurnsLeft: estimateTurnsRemaining(remaining, analysis.avgDeltaPerTurn),
         source: analysis.source === 'estimated' ? 'estimated' : 'measured',
         measuredAt: analysis.measured?.measuredAt ?? null,
       };
@@ -1562,9 +1565,11 @@ function snapshotSignature(snapshot: Snapshot): string {
     snapshot.status,
     snapshot.backend?.id ?? null,
     conversation?.id ?? null,
+    conversation?.stepCount ?? null,
     conversation?.usage?.used ?? null,
     conversation?.usage?.capacity ?? null,
     conversation?.usage?.source ?? null,
+    conversation?.usage?.tokPerSec ?? null,
     conversation?.modelId ?? null,
     conversation?.modelName ?? null,
     conversation?.selectedModelId ?? null,

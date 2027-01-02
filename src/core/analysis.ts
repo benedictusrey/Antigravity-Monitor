@@ -60,6 +60,8 @@ export interface ConversationAnalysis {
   source: UsageSource;
   /** Tokens contributed by estimation after the last measured snapshot. */
   estimatedDelta: number;
+  /** Median positive context growth per turn across recent measured responses. */
+  avgDeltaPerTurn: number | null;
   totals: ConversationTotals;
   plannerCount: number;
   malformedSnapshots: number;
@@ -83,6 +85,9 @@ const EMPTY_TOTALS: ConversationTotals = { input: 0, cacheRead: 0, cacheCreate: 
 export function analyzeSteps(steps: readonly unknown[]): ConversationAnalysis {
   let measured: MeasuredUsage | null = null;
   let measuredIndex = -1;
+  let prevMeasuredTotal: number | null = null;
+  let prevMeasuredModelId: string | null = null;
+  const positiveDeltas: number[] = [];
   let lastValidTokPerSec: number | null = null;
   let planModel: string | null = null;
   let planModelIndex = -1;
@@ -164,6 +169,17 @@ export function analyzeSteps(steps: readonly unknown[]): ConversationAnalysis {
     if (parsed.tokPerSec !== null) {
       lastValidTokPerSec = parsed.tokPerSec;
     }
+    if (
+      prevMeasuredTotal !== null &&
+      (prevMeasuredModelId === null || parsed.modelId === null || prevMeasuredModelId === parsed.modelId)
+    ) {
+      const delta = parsed.total - prevMeasuredTotal;
+      if (delta > 0) {
+        positiveDeltas.push(delta);
+      }
+    }
+    prevMeasuredTotal = parsed.total;
+    prevMeasuredModelId = parsed.modelId;
     measured = parsed.tokPerSec === null && lastValidTokPerSec !== null
       ? { ...parsed, tokPerSec: lastValidTokPerSec }
       : parsed;
@@ -198,6 +214,15 @@ export function analyzeSteps(steps: readonly unknown[]): ConversationAnalysis {
       : null;
   const selectedModelId = newerSelected ?? measured?.modelId ?? generatorModel ?? planModel;
 
+  const recentDeltas = positiveDeltas.slice(-5).sort((a, b) => a - b);
+  const mid = Math.floor(recentDeltas.length / 2);
+  const avgDeltaPerTurn =
+    recentDeltas.length === 0
+      ? null
+      : recentDeltas.length % 2 === 1
+        ? recentDeltas[mid]
+        : Math.round((recentDeltas[mid - 1] + recentDeltas[mid]) / 2);
+
   return {
     modelId: measured?.modelId ?? selectedModelId,
     selectedModelId,
@@ -205,6 +230,7 @@ export function analyzeSteps(steps: readonly unknown[]): ConversationAnalysis {
     used,
     source,
     estimatedDelta,
+    avgDeltaPerTurn,
     totals,
     plannerCount,
     malformedSnapshots,
@@ -216,6 +242,26 @@ export function analyzeSteps(steps: readonly unknown[]): ConversationAnalysis {
     lastUserInputAt,
     lastPlannerAt,
   };
+}
+
+/** Estimate how many turns remain before the context window fills at the recent growth rate. */
+export function estimateTurnsRemaining(
+  remaining: number | null,
+  avgDeltaPerTurn: number | null,
+): number | null {
+  if (
+    remaining === null ||
+    avgDeltaPerTurn === null ||
+    !Number.isFinite(remaining) ||
+    !Number.isFinite(avgDeltaPerTurn) ||
+    avgDeltaPerTurn <= 0
+  ) {
+    return null;
+  }
+  if (remaining <= 0) {
+    return 0;
+  }
+  return Math.min(999, Math.floor(remaining / avgDeltaPerTurn));
 }
 
 /**
