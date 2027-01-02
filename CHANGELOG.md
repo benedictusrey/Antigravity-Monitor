@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.5.0
+
+Full correctness, performance, and UI/UX elevation across all four Antigravity Monitor surfaces: Dashboard (Desktop MCP App, Companion, Antigravity IDE), Inline Composer Tooltip Card, IDE Status Bar Hover Tooltip, and Native Windows 11 Tray Flyout, plus context headroom (`~N turns left`) telemetry. Packages are organized under `release/v1.5.0/`.
+
+### Core Telemetry, Pricing Accuracy & Reliability Fixes
+
+- **Date-anchored historical pricing (`src/core/usage.ts`)**: `summariseUsage()` now prices each daily bucket against its own UTC date (`${day}T12:00:00Z`) instead of wall-clock `Date.now()`, preventing historical usage from being silently repriced across rate-change boundaries (such as `2027-01-01`).
+- **Context burn rate & headroom (`src/core/analysis.ts`, `src/app/snapshot.ts`, `src/app/monitor.ts`)**: computes median positive context growth per turn across the last 5 measured responses (`avgDeltaPerTurn`, ignoring compression drops and model switches) and `estimatedTurnsLeft` (`~N turns left`), and adds `stepCount` + `tokPerSec` to `snapshotSignature`.
+- **IDE companion bridge & MCP state hardening (`src/app/extension.ts`, `tools/mcp-app-server.mjs`, `tools/mcp-app-bridge.ts`, `tools/monitor-server.mjs`)**:
+  - Releases the VSIX companion fallback after 2 consecutive misses with a `companionGeneration` + active-request cancellation guard so stale companion snapshots never freeze the IDE or resurrect a stopped bridge, and updates interval timers cleanly on `pollIntervalMs` changes.
+  - Preserves companion-recorded usage buckets and untouched config keys on disk via `mergeStateBuckets()` (with finite non-negative sanitization) and `mergeStateConfig()` (`dirtyConfigKeys`) when MCP App flushes state.
+  - Respects manual user `agm-theme` overrides before calling `applyDocumentTheme()`, syncs `style.colorScheme`, aligns MCP bridge polling to `1500ms`, and pauses companion SHIM polling while tabs are hidden with instant `focus`/`visibilitychange` wakeup.
+
+### Dashboard, Tooltip & Windows Tray Flyout Redesign
+
+- **Monitor Dashboard (`media/dashboard.css`, `media/dashboard.js`, `media/dashboard.html`)**: replaced 1-second full-pane signature churn and 1-minute DOM teardown with lightweight in-place `[data-countdown-iso]` / `[data-age-iso]` updates; added VS Code / Antigravity IDE `vscode-light` theme detection; added `/` shortcut to jump to Threads search (`Esc` clears); upgraded Settings `displayMode` to a recessed segmented control; surfaced `~N turns left` headroom and `Avg turn growth`; elevated optical depth with top specular catch-lights, recessed wells, WCAG AA `--muted` contrast (`7.13:1` dark / `7.50:1` light), and compact `mcp-app` side-pane ergonomics.
+- **Inline Composer Tooltip Card (`tools/cdp-badge.mjs`, `VERSION = 33`)**: redesigned `372px` theme-adaptive popover with recessed hero context surface, warning threshold tick, `~N turns left` headroom pill, 4-segment token breakdown bar (`Fresh` / `Cache` / `Write` / `Out`), `Cache hit %`, `tok/s`, 2-column `5-hour` & `Weekly` quota tiles, clean `Fields` chip drawer (queuing only the changed key instead of 8 keys), WCAG AA light-mode status chip colors via surface-luminance detection (`data-agm-light`), `:focus-visible` outlines, route-cached port resolution, `500ms` context cadence, and flicker-free positioning.
+- **IDE Status Bar Hover Tooltip (`src/app/statusbar.ts`)**: added 10-segment visual Unicode gauges (`renderMeterBar`), headroom, cache hit ratio, and allowlisted clickable actions (`Open dashboard`, `Refresh`, `Switch backend`) via `isTrusted: { enabledCommands }` with strict `escapeMarkdown` neutralization for untrusted conversation titles.
+- **Native Windows 11 Tray Flyout (`tools/windows-flyout.cs`)**: added `.NET 4.x`-compatible DPI scaling (`Graphics.DpiX / 96.0f`), click-outside auto-dismiss (`Deactivate`) with a 250ms tray-click reopen debounce (`ShouldSuppressReopen`), header **Pin** toggle (`P`), card top specular highlights, 4-segment token breakdown bar, `~N turns` headroom, and live **Copy** (`C`) footer action replacing permanent `Relaunch IDE`.
+- **Verification**: `272 / 272` automated tests (`npm test`, including permanent `new Function(INSTALL)` syntax verification) and `scripts/build-windows-launchers.ps1` + `scripts/check-windows-launchers.ps1` passing at `v1.5.0`.
+
 ## v1.4.0
 
 Native Antigravity Desktop Plugin (`MCP App` + `SessionStart`/`PreInvocation` auth bridge), zero-relaunch Antigravity IDE monitoring (`extensionView` composer-footer badge + VSIX companion bridge), `Antigravity Monitor_Uninstaller.exe`, tray **Start on Boot** toggle, and dynamic-height Windows 11 flyout polish. Packages are organized under `release/v1.4.0/`.

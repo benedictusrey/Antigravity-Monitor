@@ -19,7 +19,7 @@ let connected = false;
 let lastSnapshotSignature = '';
 let pollingInFlight = false;
 
-const app = new App({ name: 'Antigravity Monitor', version: '1.4.0' }, {});
+const app = new App({ name: 'Antigravity Monitor', version: '1.5.0' }, {});
 
 function syncHostContext(ctx: ReturnType<App['getHostContext']>): void {
   if (!ctx) return;

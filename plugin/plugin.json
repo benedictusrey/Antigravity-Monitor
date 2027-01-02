@@ -1,7 +1,7 @@
 {
   "name": "antigravity-monitor",
   "displayName": "Antigravity Monitor",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Live context window, model quota pools, token speed, and active thread telemetry directly inside Antigravity Desktop with zero relaunch required.",
   "logo": "assets/logo.svg",
   "author": {

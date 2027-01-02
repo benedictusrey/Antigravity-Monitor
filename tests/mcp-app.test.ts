@@ -55,7 +55,7 @@ test('plugin manifest files exist and declare valid MCP server and SessionStart 
   const hooksJson = JSON.parse(fs.readFileSync(path.join(root, 'plugin', 'hooks.json'), 'utf8'));
 
   assert.equal(pluginJson.name, 'antigravity-monitor');
-  assert.equal(pluginJson.version, '1.4.0');
+  assert.equal(pluginJson.version, '1.5.0');
   assert.equal(fs.existsSync(path.join(root, 'plugin', pluginJson.logo)), true);
   assert.equal(mcpJson.mcpServers.monitor.args[0], '${PLUGIN_ROOT}/tools/mcp-app-server.mjs');
   assert.ok(Array.isArray(hooksJson['antigravity-monitor-session-bridge'].SessionStart));
@@ -65,7 +65,7 @@ test('mcp-app-server speaks JSON-RPC 2.0 and exposes Antigravity aux_pane + glob
   await withMcpServer(async (rpc) => {
     const init = await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } });
     assert.equal(init.result.serverInfo.name, 'antigravity-monitor');
-    assert.equal(init.result.serverInfo.version, '1.4.0');
+    assert.equal(init.result.serverInfo.version, '1.5.0');
 
     const tools = await rpc('tools/list');
     const openTool = tools.result.tools.find((t: any) => t.name === 'open_monitor');
