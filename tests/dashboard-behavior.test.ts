@@ -33,3 +33,17 @@ test('dashboard CSS defines specular optical tokens, AA muted contrast, headroom
   assert.match(dashboardCss, /body\[data-host="mcp-app"\]/);
   assert.match(dashboardCss, /prefers-reduced-motion:\s*reduce/);
 });
+
+test('dashboard surfaces 512k compaction ceiling, 999+ turns, compactionLimitTokens setting, and contentEditable/search keyboard guards', () => {
+  assert.match(dashboardJs, /compactionCapped/);
+  assert.match(dashboardJs, /compactionLimitTokens/);
+  assert.match(dashboardJs, /999\+/);
+  assert.match(dashboardJs, /isContentEditable/);
+  assert.match(dashboardJs, /forceShowSearch/);
+});
+
+test('dashboard CSS defines concentric radii, hero radial studio glow, and compaction ceiling badge', () => {
+  assert.match(dashboardCss, /--radius:\s*10px/);
+  assert.match(dashboardCss, /--hero-glow:/);
+  assert.match(dashboardCss, /\.ceiling-tag\s*\{/);
+});

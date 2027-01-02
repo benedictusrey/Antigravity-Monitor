@@ -20,6 +20,7 @@
     tab: 'overview',
     threadFilter: 'all',
     threadQuery: '',
+    forceShowSearch: false,
     history: new Map(),
     rendered: new Map(),
     prevRatios: new Map(),
@@ -375,8 +376,9 @@
 
   document.addEventListener('keydown', function (event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const tag = document.activeElement && document.activeElement.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const activeEl = document.activeElement;
+    const tag = activeEl && activeEl.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (activeEl && activeEl.isContentEditable)) return;
     if (event.key === 'r' || event.key === 'R') {
       event.preventDefault();
       triggerRefresh();
@@ -385,6 +387,8 @@
       toggleTheme();
     } else if (event.key === '/') {
       event.preventDefault();
+      state.forceShowSearch = true;
+      state.rendered.delete('sessions');
       selectTab('sessions');
       const input = document.getElementById('threads-search');
       if (input && typeof input.focus === 'function') input.focus();
@@ -668,7 +672,7 @@
       snapshot.composerModelName,
       snapshot.activeQuotaGroupId,
       snapshot.conversation ? [snapshot.conversation.id, snapshot.conversation.stepCount, snapshot.conversation.compressed, snapshot.conversation.modelId, snapshot.conversation.modelName, snapshot.conversation.selectedModelId, snapshot.conversation.selectedModelName] : null,
-      snapshot.conversation && snapshot.conversation.usage ? [snapshot.conversation.usage.used, snapshot.conversation.usage.source, snapshot.conversation.usage.tokPerSec, snapshot.conversation.usage.estimatedTurnsLeft] : null,
+      snapshot.conversation && snapshot.conversation.usage ? [snapshot.conversation.usage.used, snapshot.conversation.usage.capacity, snapshot.conversation.usage.compactionCapped, snapshot.conversation.usage.source, snapshot.conversation.usage.tokPerSec, snapshot.conversation.usage.estimatedTurnsLeft] : null,
       (snapshot.instances || []).map(function (i) { return [i.backend.id, i.status, i.viewState, i.composerModelName, i.conversation && i.conversation.id, i.conversation && i.conversation.stepCount, i.conversation && i.conversation.usage && i.conversation.usage.percent]; }),
       snapshot.account,
       snapshot.usage.todayTokens,
@@ -909,13 +913,25 @@
     if (snapshot.stale) badges.push(el('span', { className: 'badge', text: 'Stale' }));
     if (usage.measuredAt) badges.push(el('span', { className: 'panel__hint', text: fmtTime(usage.measuredAt) }));
 
+    const tokenChildren = [
+      document.createTextNode(fmtTokens(usage.used)),
+      el('small', { text: usage.capacity === null ? ' tokens' : ' / ' + fmtTokens(usage.capacity) }),
+    ];
+    if (usage.compactionCapped && usage.rawCapacity) {
+      tokenChildren.push(
+        el('span', {
+          className: 'ceiling-tag',
+          text: fmtTokens(usage.capacity) + ' ceiling',
+          attrs: {
+            title: 'Auto-compaction ceiling (' + fmtExact(usage.capacity) + ') · ' + fmtTokens(usage.rawCapacity) + ' raw model window',
+          },
+        }),
+      );
+    }
     const heroTop = el('div', { className: 'hero-top' }, [
       el('div', { className: 'hero-figure' }, [
         el('span', { className: 'hero-percent', text: percent === null ? '—' : fmtPercent(percent), attrs: { 'data-band': band } }),
-        el('span', { className: 'hero-tokens' }, [
-          document.createTextNode(fmtTokens(usage.used)),
-          el('small', { text: usage.capacity === null ? ' tokens' : ' / ' + fmtTokens(usage.capacity) }),
-        ]),
+        el('span', { className: 'hero-tokens' }, tokenChildren),
       ]),
       el('div', { className: 'hero-sub' }, badges),
     ]);
@@ -946,7 +962,9 @@
         typeof usage.estimatedTurnsLeft === 'number'
           ? el('span', {
               className: 'headroom-pill',
-              text: '~' + usage.estimatedTurnsLeft + (usage.estimatedTurnsLeft === 1 ? ' turn left' : ' turns left'),
+              text: usage.estimatedTurnsLeft >= 999
+                ? '~999+ turns left'
+                : '~' + usage.estimatedTurnsLeft + (usage.estimatedTurnsLeft === 1 ? ' turn left' : ' turns left'),
               attrs: {
                 title: usage.avgDeltaPerTurn
                   ? 'Estimated from ~' + fmtTokens(usage.avgDeltaPerTurn) + ' tokens/turn recent context growth'
@@ -1275,7 +1293,15 @@
     if (usage && typeof usage.avgDeltaPerTurn === 'number' && usage.avgDeltaPerTurn > 0) {
       facts.push(fact('Avg turn growth', '+' + fmtTokens(usage.avgDeltaPerTurn) + ' / turn'));
     }
-    facts.push(fact('Capacity', usage && usage.capacity !== null ? fmtExact(usage.capacity) : 'Unknown'));
+    facts.push(fact(
+      'Capacity',
+      usage && usage.capacity !== null
+        ? fmtExact(usage.capacity) + (usage.compactionCapped ? ' (ceiling)' : '')
+        : 'Unknown',
+    ));
+    if (usage && usage.compactionCapped && usage.rawCapacity) {
+      facts.push(fact('Raw model window', fmtExact(usage.rawCapacity)));
+    }
     facts.push(fact('Last activity', fmtAge(conversation.lastModified), conversation.lastModified ? { 'data-age-iso': conversation.lastModified } : null));
     facts.push(fact('Backend', snapshot.backend ? backendLabel(snapshot.backend.app) + ' · :' + snapshot.backend.port : '—'));
     if (conversation.imageSteps > 0) facts.push(fact('Image steps', String(conversation.imageSteps)));
@@ -1455,7 +1481,7 @@
     ]);
 
     const rightToolbar = [];
-    if (all.length > 3 || state.threadQuery) {
+    if (all.length > 3 || state.threadQuery || state.forceShowSearch) {
       const search = el('input', {
         className: 'search-input',
         attrs: {
@@ -1706,6 +1732,7 @@
   const SETTING_SPECS = [
     { key: 'pollIntervalMs', label: 'Refresh interval', description: 'Check cadence in milliseconds.', type: 'number', min: 1000, max: 60000, step: 500, suffix: 'ms' },
     { key: 'warningThreshold', label: 'Warning threshold', description: 'Context percentage threshold.', type: 'range', min: 50, max: 100, step: 5, suffix: '%' },
+    { key: 'compactionLimitTokens', label: 'Compaction ceiling', description: 'Active pre-compaction context ceiling (default 512,000; 0 uses raw model window).', type: 'number', min: 0, max: 2000000, step: 16000, suffix: 'tok', fallback: 512000 },
     { key: 'maxPayloadMb', label: 'Maximum response size', description: 'Larger conversations become unmeasurable.', type: 'number', min: 16, max: 1024, step: 16, suffix: 'MB' },
     {
       key: 'displayMode', label: 'Display detail', description: 'Status bar and inline pill mode.', type: 'segmented',
@@ -1767,7 +1794,7 @@
 
     for (const spec of SETTING_SPECS) {
       const control = el('div', { className: 'setting__control' });
-      const value = snapshot.prefs[spec.key];
+      const value = snapshot.prefs[spec.key] !== undefined ? snapshot.prefs[spec.key] : spec.fallback;
 
       if (spec.type === 'toggle') {
         const input = el('input', {

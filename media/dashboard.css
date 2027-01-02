@@ -7,7 +7,7 @@
 
 :root {
   color-scheme: dark;
-  --ground: var(--vscode-editor-background, #0b0d12);
+  --ground: var(--vscode-editor-background, #0a0c11);
   --surface: var(--vscode-editorWidget-background, #121620);
   --surface-elevated: var(--vscode-editorWidget-background, #171c29);
   --surface-alt: var(--vscode-input-background, #0e1119);
@@ -24,9 +24,10 @@
   --warn: var(--vscode-charts-yellow, #e5ae42);
   --danger: var(--vscode-charts-red, #ee5d72);
   --focus: var(--vscode-focusBorder, #559bf0);
-  --specular: rgba(255, 255, 255, 0.055);
-  --well-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
-  --panel-shadow: 0 2px 8px rgba(0, 0, 0, 0.22), inset 0 1px 0 var(--specular);
+  --specular: rgba(255, 255, 255, 0.06);
+  --hero-glow: radial-gradient(ellipse 80% 55% at 24% 0%, rgba(85, 155, 240, 0.065), transparent 72%);
+  --well-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  --panel-shadow: 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 var(--specular);
   --track-bg: rgba(255, 255, 255, 0.06);
   --seg-input: #559bf0;
   --seg-cache: #6f7a92;
@@ -40,14 +41,15 @@
   --m-press: 90ms;
   --m-slide: 240ms;
   --m-gauge: 360ms;
-  --radius: 8px;
+  --radius: 10px;
+  --radius-inner: 6px;
   --radius-sm: 5px;
   --gap: 12px;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ground: #0b0d12;
+  --ground: #0a0c11;
   --surface: #121620;
   --surface-elevated: #171c29;
   --surface-alt: #0e1119;
@@ -64,9 +66,10 @@
   --warn: #e5ae42;
   --danger: #ee5d72;
   --focus: #559bf0;
-  --specular: rgba(255, 255, 255, 0.055);
-  --well-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
-  --panel-shadow: 0 2px 8px rgba(0, 0, 0, 0.22), inset 0 1px 0 var(--specular);
+  --specular: rgba(255, 255, 255, 0.06);
+  --hero-glow: radial-gradient(ellipse 80% 55% at 24% 0%, rgba(85, 155, 240, 0.065), transparent 72%);
+  --well-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  --panel-shadow: 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 var(--specular);
   --track-bg: rgba(255, 255, 255, 0.06);
   --seg-input: #559bf0;
   --seg-cache: #6f7a92;
@@ -76,10 +79,10 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --ground: #eef2f7;
+  --ground: #f1f4f9;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-alt: #f3f6fb;
+  --surface-alt: #f4f7fc;
   --surface-hover: rgba(16, 22, 35, 0.045);
   --border: #d5dde9;
   --rule: #e4eaf3;
@@ -93,8 +96,9 @@
   --warn: #9f5d00;
   --danger: #c42537;
   --focus: #145cd0;
-  --specular: rgba(255, 255, 255, 0.9);
-  --well-shadow: inset 0 1px 2px rgba(16, 22, 35, 0.06);
+  --specular: rgba(255, 255, 255, 0.92);
+  --hero-glow: radial-gradient(ellipse 80% 55% at 24% 0%, rgba(20, 92, 208, 0.045), transparent 72%);
+  --well-shadow: inset 0 1px 2px rgba(16, 22, 35, 0.065);
   --panel-shadow: 0 1px 3px rgba(16, 22, 35, 0.055), 0 4px 12px rgba(16, 22, 35, 0.03), inset 0 1px 0 var(--specular);
   --track-bg: rgba(16, 22, 35, 0.07);
   --seg-input: #145cd0;
@@ -107,10 +111,10 @@
   :root:not([data-theme]) body[data-host="companion"],
   :root:not([data-theme]) body[data-host="mcp-app"] {
     color-scheme: light;
-    --ground: #eef2f7;
+    --ground: #f1f4f9;
     --surface: #ffffff;
     --surface-elevated: #ffffff;
-    --surface-alt: #f3f6fb;
+    --surface-alt: #f4f7fc;
     --surface-hover: rgba(16, 22, 35, 0.045);
     --border: #d5dde9;
     --rule: #e4eaf3;
@@ -124,8 +128,9 @@
     --warn: #9f5d00;
     --danger: #c42537;
     --focus: #145cd0;
-    --specular: rgba(255, 255, 255, 0.9);
-    --well-shadow: inset 0 1px 2px rgba(16, 22, 35, 0.06);
+    --specular: rgba(255, 255, 255, 0.92);
+    --hero-glow: radial-gradient(ellipse 80% 55% at 24% 0%, rgba(20, 92, 208, 0.045), transparent 72%);
+    --well-shadow: inset 0 1px 2px rgba(16, 22, 35, 0.065);
     --panel-shadow: 0 1px 3px rgba(16, 22, 35, 0.055), 0 4px 12px rgba(16, 22, 35, 0.03), inset 0 1px 0 var(--specular);
     --track-bg: rgba(16, 22, 35, 0.07);
     --seg-input: #145cd0;
@@ -172,6 +177,10 @@ body[data-panel="1"] .content {
 
 body[data-panel="1"] .footer {
   padding: 6px 12px 10px;
+}
+
+body[data-panel="1"] .hero-percent {
+  font-size: 34px;
 }
 
 .btn.btn--theme .theme-icon--sun {
@@ -705,12 +714,13 @@ body[data-host="mcp-app"] .hero-percent {
 /* ----------------------------------------------------- primary telemetry hero */
 
 .hero-body {
-  padding: 14px 16px;
+  padding: 15px 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
   flex: 1 1 auto;
+  background-image: var(--hero-glow);
 }
 
 .hero-top {
@@ -730,10 +740,10 @@ body[data-host="mcp-app"] .hero-percent {
 
 .hero-percent {
   font-family: var(--mono);
-  font-size: 40px;
+  font-size: 44px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.038em;
   color: var(--text);
 }
 
@@ -741,6 +751,10 @@ body[data-host="mcp-app"] .hero-percent {
 .hero-percent[data-band="critical"] { color: var(--danger); }
 
 .hero-tokens {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
   font-family: var(--mono);
   font-size: 15.5px;
   font-weight: 600;
@@ -751,6 +765,21 @@ body[data-host="mcp-app"] .hero-percent {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
+}
+
+.ceiling-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
 }
 
 .hero-sub {
@@ -765,8 +794,8 @@ body[data-host="mcp-app"] .hero-percent {
 
 .ruler {
   position: relative;
-  height: 12px;
-  border-radius: 4px;
+  height: 13px;
+  border-radius: var(--radius-inner);
   background: var(--surface-alt);
   overflow: hidden;
   border: 1px solid var(--rule);
@@ -779,13 +808,13 @@ body[data-host="mcp-app"] .hero-percent {
   width: 100%;
   transform-origin: left center;
   transform: scaleX(0);
-  background: var(--accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 88%, var(--text) 6%), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
   transition: transform var(--m-gauge) var(--ease-enter), background-color 180ms var(--ease-ui);
 }
 
-.ruler__fill[data-band="warning"] { background: var(--warn); }
-.ruler__fill[data-band="critical"] { background: var(--danger); }
+.ruler__fill[data-band="warning"] { background: linear-gradient(90deg, color-mix(in srgb, var(--warn) 90%, var(--text) 6%), var(--warn)); }
+.ruler__fill[data-band="critical"] { background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 90%, var(--text) 6%), var(--danger)); }
 
 .ruler__tick {
   position: absolute;
@@ -1303,9 +1332,10 @@ body[data-host="mcp-app"] .hero-percent {
 .usage-day__bar {
   width: 100%;
   max-width: 24px;
-  border-radius: 2px 2px 0 0;
-  background: var(--accent);
-  opacity: 0.55;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 52%, transparent));
+  border-top: 1px solid rgba(255, 255, 255, 0.24);
+  opacity: 0.62;
   min-height: 2px;
   transform-origin: bottom center;
   transition: opacity var(--m-in) var(--ease-ui), transform var(--m-in) var(--ease-ui), background-color var(--m-in) var(--ease-ui);
