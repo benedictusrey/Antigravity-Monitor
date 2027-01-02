@@ -49,15 +49,18 @@ export const PROBE = `(function(){
 /** Bump when the injected script changes; the guard below is built from it. */
 const VERSION = 33;
 
-export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl) {
-    var url = targetUrl || 'http://127.0.0.1:4599';
+export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl, options) {
+    var base = (targetUrl || 'http://127.0.0.1:4599').replace(/\\/+$/, '');
+    var url = base.indexOf('?') >= 0 ? base : base + '/?panel=1';
+    var startNewSession = Boolean(options && options.newSession === true);
     function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     function isExcludedContainer(el) {
-      return !el || Boolean(el.closest('[data-agm-badge], [data-agm-card], [data-testid="conversation-view"], [data-testid="plugins-section"]'));
+      return !el || Boolean(el.closest('[data-agm-badge], [data-agm-card], [data-testid="conversation-view"], [data-testid="plugins-section"], [data-testid="sidebar-split"], [data-testid="plugin-sidebar-sortable-item"]'));
     }
     function findSidePanelMonitorTab() {
+      var scroller = document.querySelector('[data-testid="side-panel-tab-strip-scroller"]');
       var newTabBtn = document.querySelector('[data-testid="side-panel-new-tab-button"]');
-      var tabStrip = newTabBtn && newTabBtn.parentElement;
+      var tabStrip = scroller || (newTabBtn && newTabBtn.parentElement);
       var tabs = (tabStrip || document).querySelectorAll('button, [role="tab"]');
       for (var i = 0; i < tabs.length; i++) {
         var el = tabs[i];
@@ -72,16 +75,6 @@ export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl) {
           var rect = el.getBoundingClientRect();
           if (rect.top >= 0 && rect.top < 120 && rect.left > 320) return el;
         }
-      }
-      return null;
-    }
-    function findSidebarPluginItem() {
-      var items = document.querySelectorAll('[data-testid="plugin-sidebar-mcp-app-item"], [data-testid="plugins-section"] a, [data-testid="plugins-section"] button');
-      for (var i = 0; i < items.length; i++) {
-        var el = items[i];
-        if (!el || el.offsetParent === null) continue;
-        var text = (el.textContent || '').trim();
-        if (text === 'Antigravity Monitor') return el;
       }
       return null;
     }
@@ -123,15 +116,17 @@ export const SIDE_PANEL_OPENER = `function openMonitorInSidePanel(targetUrl) {
       return null;
     }
     return (async function () {
+      if (startNewSession) {
+        var newBtn = document.querySelector('[data-testid="new-conversation-button"]');
+        if (newBtn && newBtn.offsetParent !== null) {
+          newBtn.click();
+          await sleep(220);
+        }
+      }
       var existing = findSidePanelMonitorTab();
       if (existing) {
         existing.click();
         return 'focused';
-      }
-      var sidebarPlugin = findSidebarPluginItem();
-      if (sidebarPlugin) {
-        sidebarPlugin.click();
-        return 'plugin-window';
       }
       var toggle = document.querySelector('[data-testid="toggle-aux-sidebar"]');
       if (toggle && (toggle.getAttribute('aria-expanded') === 'false' || toggle.getAttribute('aria-pressed') === 'false')) {
@@ -1140,6 +1135,9 @@ export const INSTALL = `(function () {
   ${SIDE_PANEL_OPENER}
 
   window.__agmOpenPanel = openMonitorInSidePanel;
+  window.__agmOpenNewSession = function (targetUrl) {
+    return openMonitorInSidePanel(targetUrl, { newSession: true });
+  };
 
   // ---------------------------------------------------------------- events
 
@@ -2059,7 +2057,7 @@ export class BadgeInjector {
    * Focus or open the Antigravity Monitor dashboard inside the foreground Antigravity session's right-side panel.
    * Prefers the visible/focused renderer and reuses an existing "Antigravity Monitor" tab when present.
    */
-  async openInAppPanel() {
+  async openInAppPanel(options = {}) {
     if (this.disposed) return false;
     await this.ensureConnections();
     const candidates = [...this.renderers.values()].filter((entry) => !entry.connection.closed);
@@ -2081,12 +2079,13 @@ export class BadgeInjector {
         }
       }
     }
+    const fnName = options && options.newSession === true ? '__agmOpenNewSession' : '__agmOpenPanel';
     try {
       const outcome = await chosen.connection.evaluate(
-        `window.__agmOpenPanel ? window.__agmOpenPanel(${JSON.stringify(this.dashboardUrl)}) : 'unavailable'`,
+        `window.${fnName} ? window.${fnName}(${JSON.stringify(this.dashboardUrl)}) : 'unavailable'`,
         6000,
       );
-      return outcome === 'focused' || outcome === 'opened' || outcome === 'navigated' || outcome === 'plugin-window' || outcome === 'plugin-panel';
+      return outcome === 'focused' || outcome === 'opened' || outcome === 'navigated' || outcome === 'plugin-panel';
     } catch {
       return false;
     }

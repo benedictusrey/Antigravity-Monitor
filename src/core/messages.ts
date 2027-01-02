@@ -31,6 +31,7 @@ export type InboundMessage =
   | { type: 'relaunchApp' }
   | { type: 'relaunchIde' }
   | { type: 'openInAppPanel' }
+  | { type: 'openNewSessionWithMonitor' }
   | { type: 'selectBackend'; id: string }
   | { type: 'selectSession'; id: string | null }
   | { type: 'updateSetting'; key: SettingKey; value: string | number | boolean };
@@ -55,6 +56,7 @@ export function parseMessage(value: unknown): InboundMessage | null {
     case 'relaunchApp':
     case 'relaunchIde':
     case 'openInAppPanel':
+    case 'openNewSessionWithMonitor':
       return { type: record.type };
 
     case 'selectBackend': {

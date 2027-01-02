@@ -102,3 +102,7 @@ test('parseMessage validates compactionLimitTokens bounds (0..2000000)', () => {
   assert.equal(parseMessage({ type: 'updateSetting', key: 'compactionLimitTokens', value: -1 }), null);
   assert.equal(parseMessage({ type: 'updateSetting', key: 'compactionLimitTokens', value: 5_000_000 }), null);
 });
+
+test('parseMessage accepts openNewSessionWithMonitor command', () => {
+  assert.deepEqual(parseMessage({ type: 'openNewSessionWithMonitor' }), { type: 'openNewSessionWithMonitor' });
+});

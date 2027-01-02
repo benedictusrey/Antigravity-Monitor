@@ -138,11 +138,15 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   let chatClicked = false;
   let tabClicked = false;
   let newTabClicked = false;
-  let pluginClicked = false;
+  let sidebarPluginClicked = false;
+  let sidePanelLauncherClicked = false;
+  let newSessionClicked = false;
 
   const chatBtn = mkEl({ text: 'Antigravity Monitor', closestSel: ['conversation-view'], onClick: () => { chatClicked = true; } });
   const sideTab = mkEl({ text: 'Antigravity Monitor', rect: { top: 36, left: 1200 }, onClick: () => { tabClicked = true; } });
+  const sidePanelLauncher = mkEl({ text: 'Antigravity Monitor', rect: { top: 220, left: 1100 }, onClick: () => { sidePanelLauncherClicked = true; } });
   const newTabBtn = mkEl({ tid: 'side-panel-new-tab-button', onClick: () => { newTabClicked = true; } });
+  const newSessionBtn = mkEl({ tid: 'new-conversation-button', onClick: () => { newSessionClicked = true; } });
   let hasTab = true;
   const tabStrip: any = {
     contains: (target: any) => (hasTab && target === sideTab) || target === newTabBtn,
@@ -151,15 +155,25 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   newTabBtn.parentElement = tabStrip;
   sideTab.parentElement = tabStrip;
 
-  const sidebarPlugin = mkEl({ tid: 'plugin-sidebar-mcp-app-item', text: 'Antigravity Monitor', onClick: () => { pluginClicked = true; } });
+  const sidebarPlugin = mkEl({
+    tid: 'plugin-sidebar-mcp-app-item',
+    text: 'Antigravity Monitor',
+    closestSel: ['sidebar-split', 'plugins-section'],
+    onClick: () => { sidebarPluginClicked = true; },
+  });
   const noopDoc = {
     body: { appendChild: () => {}, querySelectorAll: () => [] },
     createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, addEventListener: () => {} }),
     addEventListener: () => {},
-    querySelector: (sel: string) => (sel.includes('side-panel-new-tab-button') ? newTabBtn : null),
+    querySelector: (sel: string) => {
+      if (sel.includes('new-conversation-button')) return newSessionBtn;
+      if (sel.includes('side-panel-new-tab-button')) return newTabBtn;
+      return null;
+    },
     querySelectorAll: (sel: string) => {
-      if (sel.includes('plugin-sidebar-mcp-app-item')) return hasTab ? [] : [sidebarPlugin];
-      return hasTab ? [chatBtn, sideTab] : [chatBtn];
+      if (sel.includes('plugin-sidebar-mcp-app-item')) return [sidebarPlugin];
+      if (hasTab) return [chatBtn, sidebarPlugin, sideTab];
+      return newTabClicked ? [chatBtn, sidebarPlugin, sidePanelLauncher] : [chatBtn, sidebarPlugin];
     },
   };
 
@@ -175,14 +189,23 @@ test('openMonitorInSidePanel focuses an existing side-panel tab, prefers the nat
   const res1 = await openFn('http://127.0.0.1:4599');
   assert.equal(res1, 'focused');
   assert.equal(chatClicked, false);
+  assert.equal(sidebarPluginClicked, false);
   assert.equal(tabClicked, true);
   assert.equal(newTabClicked, false);
 
   hasTab = false;
   const res2 = await openFn('http://127.0.0.1:4599');
-  assert.equal(res2, 'plugin-window');
-  assert.equal(pluginClicked, true);
-  assert.equal(newTabClicked, false);
+  assert.equal(res2, 'plugin-panel');
+  assert.equal(sidebarPluginClicked, false, 'must never click left-sidebar global plugin');
+  assert.equal(newTabClicked, true);
+  assert.equal(sidePanelLauncherClicked, true);
+
+  sidePanelLauncherClicked = false;
+  newTabClicked = false;
+  const res3 = await openFn('http://127.0.0.1:4599', { newSession: true });
+  assert.equal(res3, 'plugin-panel');
+  assert.equal(newSessionClicked, true, 'tray new-session flow must click new-conversation-button first');
+  assert.equal(sidebarPluginClicked, false);
 });
 
 test('Antigravity IDE extensionView loopback iframes are attachable, keep live context, and render payload', async () => {

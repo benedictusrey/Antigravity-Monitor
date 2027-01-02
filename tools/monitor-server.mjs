@@ -401,6 +401,9 @@ function applyCommand(message) {
     case 'openInAppPanel':
       void badge?.openInAppPanel();
       return;
+    case 'openNewSessionWithMonitor':
+      void badge?.openInAppPanel({ newSession: true });
+      return;
     case 'selectBackend':
       monitor.selectBackend(message.id);
       return;

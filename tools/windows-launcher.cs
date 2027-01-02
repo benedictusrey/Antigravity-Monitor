@@ -227,7 +227,7 @@ internal static class Launcher
             Icon icon = null;
             try { icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
 
-            using (var flyout = new TrayFlyoutForm(DashboardUrl, () => OpenOrFocusAntigravity(root)))
+            using (var flyout = new TrayFlyoutForm(DashboardUrl, () => OpenOrFocusAntigravity(root, false)))
             using (var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowFlyoutEventName))
             {
                 bool stopping = false;
@@ -244,9 +244,12 @@ internal static class Launcher
                 listener.Start();
 
                 var menu = new ContextMenuStrip();
+                var newSessionItem = new ToolStripMenuItem("New Session with Antigravity Monitor");
+                newSessionItem.Font = new Font(newSessionItem.Font, FontStyle.Bold);
+                newSessionItem.Click += (s, e) => OpenOrFocusAntigravity(root, true);
+
                 var focusItem = new ToolStripMenuItem("Open Antigravity (Active Thread)");
-                focusItem.Font = new Font(focusItem.Font, FontStyle.Bold);
-                focusItem.Click += (s, e) => OpenOrFocusAntigravity(root);
+                focusItem.Click += (s, e) => OpenOrFocusAntigravity(root, false);
 
                 var ideItem = new ToolStripMenuItem("Open with Antigravity IDE (Active Thread)");
                 ideItem.Click += (s, e) => OpenOrFocusAntigravityIde(root);
@@ -274,6 +277,7 @@ internal static class Launcher
                 };
 
                 var exitItem = new ToolStripMenuItem("Exit");
+                menu.Items.Add(newSessionItem);
                 menu.Items.Add(focusItem);
                 menu.Items.Add(ideItem);
                 menu.Items.Add(new ToolStripSeparator());
@@ -291,7 +295,7 @@ internal static class Launcher
                     tray.Visible = true;
                     tray.MouseUp += (s, e) =>
                     {
-                        if (e.Button == MouseButtons.Left) OpenOrFocusAntigravity(root);
+                        if (e.Button == MouseButtons.Left) OpenOrFocusAntigravity(root, true);
                     };
                     exitItem.Click += (s, e) =>
                     {
@@ -322,7 +326,7 @@ internal static class Launcher
         }
     }
 
-    private static void OpenOrFocusAntigravity(string root)
+    private static void OpenOrFocusAntigravity(string root, bool newSession = false)
     {
         bool focused = false;
         try
@@ -350,7 +354,7 @@ internal static class Launcher
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 StartCompanion(root, false);
-                RequestOpenInAppPanel();
+                RequestOpenInAppPanel(newSession);
             });
             return;
         }
@@ -371,7 +375,7 @@ internal static class Launcher
                 {
                     StartCompanion(root, false);
                     Thread.Sleep(3500);
-                    RequestOpenInAppPanel();
+                    RequestOpenInAppPanel(newSession);
                 });
                 return;
             }
@@ -380,7 +384,7 @@ internal static class Launcher
         SignalExistingTray();
     }
 
-    private static void RequestOpenInAppPanel()
+    private static void RequestOpenInAppPanel(bool newSession = false)
     {
         try
         {
@@ -389,7 +393,8 @@ internal static class Launcher
             req.ContentType = "application/json";
             req.Timeout = 1500;
             req.ReadWriteTimeout = 1500;
-            byte[] body = System.Text.Encoding.UTF8.GetBytes("{\"type\":\"openInAppPanel\"}");
+            string payload = newSession ? "{\"type\":\"openNewSessionWithMonitor\"}" : "{\"type\":\"openInAppPanel\"}";
+            byte[] body = System.Text.Encoding.UTF8.GetBytes(payload);
             req.ContentLength = body.Length;
             using (var stream = req.GetRequestStream())
             {

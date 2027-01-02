@@ -386,9 +386,10 @@ test('dashboard.css removes decorative pulsing-dot animations and dead overview-
   assert.match(css, /\.band-split\s*\{[\s\S]*?box-shadow:\s*var\(--panel-shadow\)/);
 });
 
-test('cdp-badge.mjs openInAppPanel accepts native plugin outcomes and mcp-app-server.mjs guards state writes', () => {
+test('cdp-badge.mjs openInAppPanel stays in side panel (never plugin-window) and mcp-app-server.mjs guards state writes', () => {
   const badgeSrc = fs.readFileSync(path.join(root, 'tools', 'cdp-badge.mjs'), 'utf8');
-  assert.match(badgeSrc, /outcome === 'plugin-window' \|\| outcome === 'plugin-panel'/);
+  assert.match(badgeSrc, /outcome === 'plugin-panel'/);
+  assert.doesNotMatch(badgeSrc, /plugin-window/);
   const serverSrc = fs.readFileSync(path.join(root, 'tools', 'mcp-app-server.mjs'), 'utf8');
   assert.match(serverSrc, /if \(!stateDirty\) return;/);
   assert.match(serverSrc, /const delivered = await postLoopbackJson\(COMPANION_PORT, '\/api\/command', parsed\)/);

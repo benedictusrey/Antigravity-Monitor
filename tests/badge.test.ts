@@ -463,3 +463,12 @@ test('injected card script bumps version, adds focus-visible styles, queues sing
   assert.match(INSTALL, /#c42537/);
   assert.match(INSTALL, /#145cd0/);
 });
+
+test('SIDE_PANEL_OPENER never clicks the left-sidebar global plugin item and supports opening a new session with side-panel monitor', async () => {
+  const { SIDE_PANEL_OPENER, INSTALL } = await loadBadgeModule();
+  assert.doesNotMatch(SIDE_PANEL_OPENER, /plugin-sidebar-mcp-app-item/);
+  assert.match(SIDE_PANEL_OPENER, /sidebar-split/);
+  assert.match(SIDE_PANEL_OPENER, /new-conversation-button/);
+  assert.match(SIDE_PANEL_OPENER, /startNewSession/);
+  assert.match(INSTALL, /__agmOpenNewSession/);
+});
