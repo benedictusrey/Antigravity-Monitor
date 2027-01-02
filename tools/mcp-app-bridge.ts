@@ -25,8 +25,13 @@ function syncHostContext(ctx: ReturnType<App['getHostContext']>): void {
   if (!ctx) return;
   if (ctx.theme) {
     applyDocumentTheme(ctx.theme);
-    const currentTheme = document.documentElement.getAttribute('data-theme');
-    if (currentTheme !== 'light' && currentTheme !== 'dark') {
+    let userOverride: string | null = null;
+    try {
+      userOverride = localStorage.getItem('agm-theme');
+    } catch {
+      userOverride = null;
+    }
+    if (userOverride !== 'light' && userOverride !== 'dark') {
       document.documentElement.setAttribute('data-theme', ctx.theme);
     }
   }
@@ -113,7 +118,7 @@ void (async () => {
       if (document.visibilityState !== 'hidden') {
         void pollSnapshot();
       }
-    }, 750);
+    }, 1500);
     const onWake = () => {
       if (document.visibilityState !== 'hidden') {
         void pollSnapshot();

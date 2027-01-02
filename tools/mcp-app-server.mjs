@@ -96,17 +96,43 @@ const buckets = sanitiseBuckets(stored.buckets);
 let latest = null;
 let saveTimer = null;
 let stateDirty = false;
+let usageDirty = false;
+
+/** Preserve newer companion-recorded usage buckets on disk when the MCP server flushes preferences. */
+export function mergeStateBuckets(diskBuckets, localBuckets, hasLocalWrites) {
+  const disk = diskBuckets && typeof diskBuckets === 'object' ? diskBuckets : {};
+  if (!hasLocalWrites) {
+    return { ...disk };
+  }
+  const merged = { ...disk };
+  const localObj = localBuckets instanceof Map ? serialiseBuckets(localBuckets) : (localBuckets ?? {});
+  for (const [key, local] of Object.entries(localObj)) {
+    const existing = merged[key];
+    if (!existing) {
+      merged[key] = { ...local };
+      continue;
+    }
+    merged[key] = {
+      input: Math.max(existing.input || 0, local.input || 0),
+      cacheRead: Math.max(existing.cacheRead || 0, local.cacheRead || 0),
+      cacheCreate: Math.max(existing.cacheCreate || 0, local.cacheCreate || 0),
+      output: Math.max(existing.output || 0, local.output || 0),
+    };
+  }
+  return merged;
+}
 
 function flushState() {
   if (!stateDirty) return;
   const existing = loadState(stateFile);
   saveState(stateFile, {
     config,
-    buckets: serialiseBuckets(buckets),
+    buckets: mergeStateBuckets(existing.buckets, buckets, usageDirty),
     limits: existing.limits,
     appBuild: existing.appBuild,
   });
   stateDirty = false;
+  usageDirty = false;
 }
 
 function scheduleSave() {
@@ -200,6 +226,7 @@ const monitor = new Monitor({
   recordUsage: (record) => {
     addUsage(buckets, record);
     stateDirty = true;
+    usageDirty = true;
     scheduleSave();
   },
   usageSummary: () => summariseUsage(buckets),

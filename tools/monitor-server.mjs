@@ -153,24 +153,28 @@ const MIME = {
  * `acquireVsCodeApi` and a stream of `message` events.
  */
 const SHIM = `(function () {
-  function pull() {
+  var pulling = false;
+  function pull(force) {
+    if (pulling || (!force && document.hidden)) return;
+    pulling = true;
     fetch('/api/snapshot', { cache: 'no-store' })
       .then(function (response) { return response.ok ? response.json() : null; })
       .then(function (data) {
         if (data && data.snapshot) window.postMessage({ type: 'snapshot', snapshot: data.snapshot }, '*');
       })
-      .catch(function () {});
+      .catch(function () {})
+      .finally(function () { pulling = false; });
   }
   window.acquireVsCodeApi = function () {
     var memory = {};
     return {
       postMessage: function (message) {
-        if (message && message.type === 'ready') { pull(); return; }
+        if (message && message.type === 'ready') { pull(true); return; }
         fetch('/api/command', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(message),
-        }).then(function (response) { if (response.ok) pull(); }).catch(function () {});
+        }).then(function (response) { if (response.ok) pull(true); }).catch(function () {});
       },
       getState: function () {
         try { return JSON.parse(sessionStorage.getItem('agm') || '{}'); } catch (error) { return memory; }
@@ -180,7 +184,9 @@ const SHIM = `(function () {
       },
     };
   };
-  setInterval(pull, 1500);
+  setInterval(function () { pull(false); }, 1500);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pull(true); });
+  window.addEventListener('focus', function () { pull(true); });
 })();`;
 
 function renderShell() {

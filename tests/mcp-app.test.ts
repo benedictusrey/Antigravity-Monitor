@@ -555,3 +555,19 @@ test('dashboard.js editor unauthorized state never prompts for an IDE relaunch',
   assert.doesNotMatch(overviewText, /Relaunch Antigravity/);
   assert.match(nodesById.get('subtitle')?.textContent ?? '', /Waiting for monitor bridge/);
 });
+
+test('mergeStateBuckets preserves newer disk buckets when MCP server has no local usage writes', async () => {
+  const mod = await dynamicImport(pathToFileURL(path.join(root, 'tools', 'mcp-app-server.mjs')).href);
+  const disk = { '2027-01-02|M525': { input: 5000, cacheRead: 10000, cacheCreate: 0, output: 1200 } };
+  const local = new Map([['2027-01-02|M525', { input: 100, cacheRead: 200, cacheCreate: 0, output: 50 }]]);
+  const merged = mod.mergeStateBuckets(disk, local, false);
+  assert.deepEqual(merged, disk);
+});
+
+test('mergeStateBuckets keeps the larger monotonic counters per bucket when local writes occurred', async () => {
+  const mod = await dynamicImport(pathToFileURL(path.join(root, 'tools', 'mcp-app-server.mjs')).href);
+  const disk = { '2027-01-02|M525': { input: 5000, cacheRead: 1000, cacheCreate: 0, output: 200 } };
+  const local = new Map([['2027-01-02|M525', { input: 3000, cacheRead: 4000, cacheCreate: 0, output: 600 }]]);
+  const merged = mod.mergeStateBuckets(disk, local, true);
+  assert.deepEqual(merged['2027-01-02|M525'], { input: 5000, cacheRead: 4000, cacheCreate: 0, output: 600 });
+});

@@ -33,6 +33,14 @@ let panel: DashboardPanel | undefined;
 let latestSnapshot: Snapshot | undefined;
 let companionTimer: NodeJS.Timeout | undefined;
 let companionActive = false;
+let companionInFlight = false;
+let companionMisses = 0;
+let companionIntervalMs = 0;
+
+/** Release the companion fallback after 2 consecutive missed/unmatched polls so stale snapshots never freeze the IDE. */
+export function shouldReleaseCompanionBridge(consecutiveMisses: number): boolean {
+  return consecutiveMisses >= 2;
+}
 
 const quotaState = new Map<string, boolean>();
 
@@ -101,6 +109,12 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
       }
       monitor?.updatePreferences();
+      if (companionTimer && store && Math.max(1000, store.config.pollIntervalMs) !== companionIntervalMs) {
+        const wasActive = companionActive;
+        stopCompanionBridge();
+        companionActive = wasActive;
+        startCompanionBridge();
+      }
       if (panel) {
         panel.update(latestSnapshot ?? monitor!.getSnapshot());
       }
@@ -181,6 +195,7 @@ function onSnapshot(snapshot: Snapshot): void {
 function startCompanionBridge(): void {
   if (process.env.NODE_TEST_CONTEXT || companionTimer) return;
   const interval = Math.max(1000, store?.config.pollIntervalMs ?? 2000);
+  companionIntervalMs = interval;
   void pollCompanion();
   companionTimer = setInterval(() => void pollCompanion(), interval);
   companionTimer.unref?.();
@@ -188,38 +203,71 @@ function startCompanionBridge(): void {
 
 function stopCompanionBridge(): void {
   companionActive = false;
+  companionMisses = 0;
+  companionInFlight = false;
+  companionIntervalMs = 0;
   if (!companionTimer) return;
   clearInterval(companionTimer);
   companionTimer = undefined;
 }
 
+function handleCompanionMiss(): void {
+  companionMisses += 1;
+  if (companionActive && shouldReleaseCompanionBridge(companionMisses)) {
+    companionActive = false;
+    if (monitor) {
+      const local = monitor.getSnapshot();
+      latestSnapshot = local;
+      statusBar?.update(local);
+      panel?.update(local);
+    }
+  }
+}
+
 function pollCompanion(): Promise<void> {
+  if (companionInFlight) return Promise.resolve();
+  companionInFlight = true;
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (missed: boolean) => {
+      if (settled) return;
+      settled = true;
+      companionInFlight = false;
+      if (missed) handleCompanionMiss();
+      resolve();
+    };
     const req = http.get('http://127.0.0.1:4599/api/snapshot', { timeout: 1500 }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => {
         try {
-          if (res.statusCode !== 200 || !store) return;
+          if (res.statusCode !== 200 || !store) {
+            finish(true);
+            return;
+          }
           const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { snapshot?: Snapshot };
           const projected = projectCompanionSnapshot(payload.snapshot, hostOwner(), store.config);
-          if (!projected) return;
+          if (!projected) {
+            finish(true);
+            return;
+          }
+          companionMisses = 0;
           companionActive = true;
           latestSnapshot = projected;
           statusBar?.update(projected);
           panel?.update(projected);
           maybeWarnAboutQuota(projected);
+          finish(false);
         } catch {
           // Companion may still be initializing.
-        } finally {
-          resolve();
+          finish(true);
         }
       });
     });
-    req.on('error', () => resolve());
+    req.on('error', () => finish(true));
     req.on('timeout', () => {
       req.destroy();
-      resolve();
+      finish(true);
     });
   });
 }

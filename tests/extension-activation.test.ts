@@ -51,3 +51,12 @@ test('activation wires up commands, the status bar, and an output channel', () =
 
   fs.rmSync(storage, { recursive: true, force: true });
 });
+
+test('shouldReleaseCompanionBridge unfreezes bridge after 2 consecutive companion misses', () => {
+  const mock = createVscodeMock();
+  installVscodeMock(mock);
+  const extension = require('../src/app/extension') as typeof import('../src/app/extension');
+  assert.equal(extension.shouldReleaseCompanionBridge(0), false);
+  assert.equal(extension.shouldReleaseCompanionBridge(1), false);
+  assert.equal(extension.shouldReleaseCompanionBridge(2), true);
+});
