@@ -17,41 +17,52 @@ using Microsoft.Win32;
 
 internal sealed class FlyoutPalette
 {
-    public Color Ground, Surface, SurfaceAlt, Hover, Border, Rule, Text, Muted;
+    public Color Ground, Surface, SurfaceAlt, Hover, Border, Rule, Specular, Text, Muted;
     public Color Accent, Ok, Warn, Danger, Track;
+    public Color SegInput, SegCache, SegCreate, SegOutput;
 
     public static readonly FlyoutPalette Dark = new FlyoutPalette
     {
-        Ground = Color.FromArgb(12, 14, 18),
-        Surface = Color.FromArgb(19, 22, 30),
-        SurfaceAlt = Color.FromArgb(25, 29, 39),
-        Hover = Color.FromArgb(34, 40, 54),
-        Border = Color.FromArgb(35, 40, 54),
-        Rule = Color.FromArgb(28, 32, 44),
-        Text = Color.FromArgb(241, 244, 249),
-        Muted = Color.FromArgb(141, 149, 167),
-        Accent = Color.FromArgb(79, 148, 232),
+        Ground = Color.FromArgb(11, 13, 18),
+        Surface = Color.FromArgb(18, 22, 32),
+        SurfaceAlt = Color.FromArgb(14, 17, 25),
+        Hover = Color.FromArgb(30, 36, 50),
+        Border = Color.FromArgb(34, 41, 56),
+        Rule = Color.FromArgb(26, 32, 45),
+        Specular = Color.FromArgb(16, 255, 255, 255),
+        Text = Color.FromArgb(242, 245, 250),
+        Muted = Color.FromArgb(154, 163, 181),
+        Accent = Color.FromArgb(85, 155, 240),
         Ok = Color.FromArgb(52, 199, 133),
-        Warn = Color.FromArgb(226, 169, 59),
-        Danger = Color.FromArgb(234, 88, 111),
-        Track = Color.FromArgb(34, 39, 52)
+        Warn = Color.FromArgb(229, 174, 66),
+        Danger = Color.FromArgb(238, 93, 114),
+        Track = Color.FromArgb(30, 36, 50),
+        SegInput = Color.FromArgb(85, 155, 240),
+        SegCache = Color.FromArgb(111, 122, 146),
+        SegCreate = Color.FromArgb(161, 132, 235),
+        SegOutput = Color.FromArgb(52, 199, 133)
     };
 
     public static readonly FlyoutPalette Light = new FlyoutPalette
     {
-        Ground = Color.FromArgb(238, 241, 246),
+        Ground = Color.FromArgb(238, 242, 247),
         Surface = Color.FromArgb(255, 255, 255),
-        SurfaceAlt = Color.FromArgb(245, 247, 251),
-        Hover = Color.FromArgb(232, 237, 245),
-        Border = Color.FromArgb(212, 219, 231),
-        Rule = Color.FromArgb(228, 233, 242),
-        Text = Color.FromArgb(17, 22, 34),
-        Muted = Color.FromArgb(81, 91, 112),
+        SurfaceAlt = Color.FromArgb(243, 246, 251),
+        Hover = Color.FromArgb(230, 236, 246),
+        Border = Color.FromArgb(213, 221, 233),
+        Rule = Color.FromArgb(228, 234, 243),
+        Specular = Color.FromArgb(220, 255, 255, 255),
+        Text = Color.FromArgb(16, 22, 35),
+        Muted = Color.FromArgb(75, 85, 104),
         Accent = Color.FromArgb(20, 92, 208),
-        Ok = Color.FromArgb(17, 120, 70),
-        Warn = Color.FromArgb(163, 96, 0),
+        Ok = Color.FromArgb(16, 118, 69),
+        Warn = Color.FromArgb(159, 93, 0),
         Danger = Color.FromArgb(196, 37, 55),
-        Track = Color.FromArgb(224, 230, 240)
+        Track = Color.FromArgb(224, 230, 240),
+        SegInput = Color.FromArgb(20, 92, 208),
+        SegCache = Color.FromArgb(100, 112, 135),
+        SegCreate = Color.FromArgb(111, 66, 193),
+        SegOutput = Color.FromArgb(16, 118, 69)
     };
 }
 
@@ -84,6 +95,7 @@ internal sealed class FlyoutModel
     public long? Used = null;
     public long? Capacity = null;
     public long? Remaining = null;
+    public int? EstimatedTurnsLeft = null;
     public int WarningThreshold = 80;
     public string Source = "";
     public string MeasuredTime = "";
@@ -109,16 +121,20 @@ internal sealed class TrayFlyoutForm : Form
     private readonly string _dashboardUrl;
     private readonly Action _onOpenInAntigravity;
     private readonly System.Windows.Forms.Timer _pollTimer;
+    private readonly System.Windows.Forms.Timer _copyTimer;
     private readonly Icon _brandIcon;
     private readonly string _themeFile;
 
     private FlyoutModel _model = new FlyoutModel();
     private bool _darkTheme;
+    private bool _pinned = false;
+    private bool _copied = false;
+    private float _dpiScale = 1.0f;
     private bool? _emailRevealed = null;
     private bool _fetching = false;
     private string _hoveredId = null;
 
-    private Rectangle _rcEmail, _rcTheme, _rcRefresh, _rcClose, _rcOpenAg, _rcRelaunchIde;
+    private Rectangle _rcEmail, _rcPin, _rcTheme, _rcRefresh, _rcClose, _rcOpenAg, _rcSecondary;
 
     private readonly Font _fTitle = new Font("Segoe UI Semibold", 10.5f);
     private readonly Font _fSection = new Font("Segoe UI Semibold", 9.0f);
@@ -152,16 +168,38 @@ internal sealed class TrayFlyoutForm : Form
 
         _pollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         _pollTimer.Tick += (s, e) => FetchSnapshotAsync();
+        _copyTimer = new System.Windows.Forms.Timer { Interval = 1600 };
+        _copyTimer.Tick += (s, e) => { _copyTimer.Stop(); _copied = false; Invalidate(); };
 
+        Deactivate += (s, e) => { if (Visible && !_pinned) HideFlyout(); };
         KeyDown += (s, e) =>
         {
             if (e.KeyCode == Keys.Escape) { HideFlyout(); e.Handled = true; }
             else if (e.KeyCode == Keys.T) { ToggleTheme(); e.Handled = true; }
             else if (e.KeyCode == Keys.R) { TriggerRefresh(); e.Handled = true; }
+            else if (e.KeyCode == Keys.P) { _pinned = !_pinned; Invalidate(); e.Handled = true; }
+            else if (e.KeyCode == Keys.C) { CopySummary(); e.Handled = true; }
         };
         MouseMove += OnMouseMoveHit;
         MouseLeave += (s, e) => { if (_hoveredId != null) { _hoveredId = null; Cursor = Cursors.Default; Invalidate(); } };
         MouseClick += OnMouseClickHit;
+    }
+
+    private void UpdateDpiScale()
+    {
+        try
+        {
+            using (Graphics g = CreateGraphics())
+            {
+                _dpiScale = Math.Max(1.0f, g.DpiX / 96.0f);
+            }
+        }
+        catch { _dpiScale = 1.0f; }
+    }
+
+    private int S(int px)
+    {
+        return (int)Math.Round(px * _dpiScale);
     }
 
     protected override CreateParams CreateParams
@@ -177,6 +215,7 @@ internal sealed class TrayFlyoutForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        UpdateDpiScale();
         ApplyDwmChrome();
     }
 
@@ -203,6 +242,7 @@ internal sealed class TrayFlyoutForm : Form
 
     public void ShowFlyout()
     {
+        UpdateDpiScale();
         PositionBottomRight();
         Show();
         Activate();
@@ -221,16 +261,16 @@ internal sealed class TrayFlyoutForm : Form
     {
         int poolCount = Math.Min(3, _model.Pools.Count);
         int quotaH = poolCount == 0 ? 70 : 38 + poolCount * 46;
-        return 52 + 10 + 148 + 10 + quotaH + 10 + 66 + 38;
+        return S(52 + 10 + 162 + 10 + quotaH + 10 + 68 + 38);
     }
 
     private void PositionBottomRight()
     {
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        int w = 388;
-        int h = Math.Min(DesiredHeight(), area.Height - 24);
+        int w = S(396);
+        int h = Math.Min(DesiredHeight(), area.Height - S(24));
         ClientSize = new Size(w, h);
-        Location = new Point(area.Right - w - 12, area.Bottom - h - 12);
+        Location = new Point(area.Right - w - S(12), area.Bottom - h - S(12));
     }
 
     private bool LoadInitialDarkTheme()
@@ -347,14 +387,43 @@ internal sealed class TrayFlyoutForm : Form
         });
     }
 
+    private void CopySummary()
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(_model.Title)) parts.Add(_model.Title);
+        if (_model.Percent.HasValue)
+        {
+            string vol = _model.Used.HasValue
+                ? " (" + FormatTokens(_model.Used.Value) + (_model.Capacity.HasValue ? "/" + FormatTokens(_model.Capacity.Value) : "") + ")"
+                : "";
+            parts.Add(FormatPercent(_model.Percent.Value) + vol);
+        }
+        if (_model.EstimatedTurnsLeft.HasValue)
+        {
+            parts.Add("~" + _model.EstimatedTurnsLeft.Value + (_model.EstimatedTurnsLeft.Value == 1 ? " turn left" : " turns left"));
+        }
+        if (!string.IsNullOrEmpty(_model.ModelName)) parts.Add(_model.ModelName);
+        if (parts.Count == 0) return;
+        try
+        {
+            Clipboard.SetText(string.Join(" \u00B7 ", parts.ToArray()));
+            _copied = true;
+            _copyTimer.Stop();
+            _copyTimer.Start();
+            Invalidate();
+        }
+        catch { }
+    }
+
     private string HitTest(Point pt)
     {
         if (_rcClose.Contains(pt)) return "close";
         if (_rcRefresh.Contains(pt)) return "refresh";
         if (_rcTheme.Contains(pt)) return "theme";
+        if (_rcPin.Contains(pt)) return "pin";
         if (!string.IsNullOrEmpty(_model.AccountEmail) && _rcEmail.Contains(pt)) return "email";
         if (_rcOpenAg.Contains(pt)) return "openAg";
-        if (_rcRelaunchIde.Contains(pt)) return "relaunchIde";
+        if (_rcSecondary.Contains(pt)) return "secondary";
         return null;
     }
 
@@ -374,6 +443,7 @@ internal sealed class TrayFlyoutForm : Form
         if (e.Button != MouseButtons.Left) return;
         string hit = HitTest(e.Location);
         if (hit == "close") HideFlyout();
+        else if (hit == "pin") { _pinned = !_pinned; Invalidate(); }
         else if (hit == "theme") ToggleTheme();
         else if (hit == "refresh") TriggerRefresh();
         else if (hit == "email")
@@ -399,9 +469,10 @@ internal sealed class TrayFlyoutForm : Form
                 if (_onOpenInAntigravity != null) _onOpenInAntigravity();
             }
         }
-        else if (hit == "relaunchIde")
+        else if (hit == "secondary")
         {
-            SendCommandAsync("relaunchIde");
+            if (_model.Status == "unauthorized") SendCommandAsync("relaunchIde");
+            else CopySummary();
         }
     }
 
@@ -417,129 +488,139 @@ internal sealed class TrayFlyoutForm : Form
         using (var bg = new SolidBrush(p.Ground)) g.FillRectangle(bg, 0, 0, W, H);
 
         // 1. Unified Header Bar
-        int headerH = 52;
+        int headerH = S(52);
         using (var sb = new SolidBrush(p.Surface)) g.FillRectangle(sb, 0, 0, W, headerH);
         using (var pen = new Pen(p.Border)) g.DrawLine(pen, 0, headerH, W, headerH);
 
         if (_brandIcon != null)
         {
-            try { g.DrawIcon(_brandIcon, new Rectangle(14, 14, 22, 22)); } catch { }
+            try { g.DrawIcon(_brandIcon, new Rectangle(S(14), S(15), S(22), S(22))); } catch { }
         }
-        DrawText(g, "Antigravity Monitor", _fTitle, p.Text, new Rectangle(44, 9, 163, 19), StringAlignment.Near);
+        DrawText(g, "Antigravity Monitor", _fTitle, p.Text, new Rectangle(S(44), S(9), S(142), S(19)), StringAlignment.Near);
 
         string emailText = !string.IsNullOrEmpty(_model.AccountEmail)
             ? ((_emailRevealed.HasValue ? _emailRevealed.Value : !_model.MaskDefault) ? _model.AccountEmail : _model.MaskedEmail)
             : "Local telemetry";
-        _rcEmail = new Rectangle(44, 28, 172, 18);
+        _rcEmail = new Rectangle(S(44), S(28), S(154), S(18));
         Color emailColor = _hoveredId == "email" ? p.Accent : p.Muted;
         DrawText(g, emailText, _fSmall, emailColor, _rcEmail, StringAlignment.Near);
 
-        // Header icon buttons (right-aligned)
-        int btnY = 12, btnS = 28;
-        _rcClose = new Rectangle(W - 12 - btnS, btnY, btnS, btnS);
-        _rcRefresh = new Rectangle(_rcClose.X - 6 - btnS, btnY, btnS, btnS);
-        _rcTheme = new Rectangle(_rcRefresh.X - 6 - btnS, btnY, btnS, btnS);
+        // Header icon buttons (right-aligned: Pin, Theme, Refresh, Close)
+        int btnY = S(13), btnS = S(26), gap = S(5);
+        _rcClose = new Rectangle(W - S(12) - btnS, btnY, btnS, btnS);
+        _rcRefresh = new Rectangle(_rcClose.X - gap - btnS, btnY, btnS, btnS);
+        _rcTheme = new Rectangle(_rcRefresh.X - gap - btnS, btnY, btnS, btnS);
+        _rcPin = new Rectangle(_rcTheme.X - gap - btnS, btnY, btnS, btnS);
+        DrawIconButton(g, _rcPin, "pin", p);
         DrawIconButton(g, _rcTheme, "theme", p);
         DrawIconButton(g, _rcRefresh, "refresh", p);
         DrawIconButton(g, _rcClose, "close", p);
 
-        // Status dot pill left of theme button
+        // Status pill left of pin button
         string statusText = _model.Status == "ok" ? "Live"
             : _model.Status == "unauthorized" ? "Auth"
             : _model.Status == "disconnected" ? "Standby" : "Sync";
         Color statusColor = _model.Status == "ok" ? p.Ok
             : _model.Status == "unauthorized" ? p.Danger : p.Muted;
-        Rectangle rcStatus = new Rectangle(_rcTheme.X - 64, 16, 58, 20);
+        Rectangle rcStatus = new Rectangle(_rcPin.X - S(58), S(16), S(52), S(20));
         DrawBadge(g, rcStatus, statusText, statusColor, p);
 
-        int y = headerH + 10;
-        int pad = 12;
+        int y = headerH + S(10);
+        int pad = S(12);
         int cardW = W - pad * 2;
 
         // 2. Context Window Card
-        int ctxH = 148;
+        int ctxH = S(162);
         Rectangle rcCtx = new Rectangle(pad, y, cardW, ctxH);
         DrawCard(g, rcCtx, p);
-        DrawText(g, "Context window", _fSection, p.Text, new Rectangle(rcCtx.X + 12, rcCtx.Y + 10, 120, 18), StringAlignment.Near);
-        DrawText(g, _model.Title, _fSmall, p.Muted, new Rectangle(rcCtx.X + 132, rcCtx.Y + 11, cardW - 144, 16), StringAlignment.Far);
+        DrawText(g, "Context window", _fSection, p.Text, new Rectangle(rcCtx.X + S(12), rcCtx.Y + S(10), S(120), S(18)), StringAlignment.Near);
+        DrawText(g, _model.Title, _fSmall, p.Muted, new Rectangle(rcCtx.X + S(132), rcCtx.Y + S(11), cardW - S(144), S(16)), StringAlignment.Far);
 
         string pctText = _model.Percent.HasValue ? FormatPercent(_model.Percent.Value) : "—";
         Color bandColor = !_model.Percent.HasValue ? p.Text
             : _model.Percent.Value >= 95 ? p.Danger
             : _model.Percent.Value >= _model.WarningThreshold ? p.Warn : p.Text;
-        DrawText(g, pctText, _fHero, bandColor, new Rectangle(rcCtx.X + 10, rcCtx.Y + 32, 125, 36), StringAlignment.Near);
+        DrawText(g, pctText, _fHero, bandColor, new Rectangle(rcCtx.X + S(10), rcCtx.Y + S(31), S(124), S(36)), StringAlignment.Near);
 
         string volText = _model.Used.HasValue
             ? FormatTokens(_model.Used.Value) + (_model.Capacity.HasValue ? " / " + FormatTokens(_model.Capacity.Value) : " tok")
             : (_model.Status == "unauthorized"
                 ? (_model.Relaunching ? "Relaunching Antigravity…" : "Click Relaunch Antigravity below")
                 : "Waiting for reading");
-        DrawText(g, volText, _fMono, p.Muted, new Rectangle(rcCtx.X + 128, rcCtx.Y + 46, cardW - 140, 20), StringAlignment.Near);
+        DrawText(g, volText, _fMono, p.Muted, new Rectangle(rcCtx.X + S(130), rcCtx.Y + S(44), cardW - S(210), S(20)), StringAlignment.Near);
 
         if (!string.IsNullOrEmpty(_model.Source))
         {
             Color srcColor = _model.Source == "measured" ? p.Ok : p.Warn;
-            DrawBadge(g, new Rectangle(rcCtx.Right - 78, rcCtx.Y + 41, 66, 20),
+            DrawBadge(g, new Rectangle(rcCtx.Right - S(78), rcCtx.Y + S(40), S(66), S(20)),
                 _model.Source == "measured" ? "Measured" : "Estimated", srcColor, p);
         }
 
         // Progress ruler
-        Rectangle rcBar = new Rectangle(rcCtx.X + 12, rcCtx.Y + 76, cardW - 24, 7);
+        Rectangle rcBar = new Rectangle(rcCtx.X + S(12), rcCtx.Y + S(74), cardW - S(24), S(7));
         Color fillColor = !_model.Percent.HasValue ? p.Accent
             : _model.Percent.Value >= 95 ? p.Danger
             : _model.Percent.Value >= _model.WarningThreshold ? p.Warn : p.Accent;
         DrawProgressBar(g, rcBar, _model.Percent ?? 0, fillColor, p, _model.WarningThreshold);
 
-        string remText = _model.Remaining.HasValue ? FormatTokens(_model.Remaining.Value) + " remaining" : "Capacity unknown";
+        string remText = _model.Remaining.HasValue
+            ? FormatTokens(_model.Remaining.Value) + " left" +
+              (_model.EstimatedTurnsLeft.HasValue
+                  ? " \u00B7 ~" + _model.EstimatedTurnsLeft.Value + (_model.EstimatedTurnsLeft.Value == 1 ? " turn" : " turns")
+                  : "")
+            : "Capacity unknown";
         long turnPrompt = _model.Input + _model.CacheRead + _model.CacheCreate;
-        string turnCache = turnPrompt > 0 ? "Cache hit " + FormatRatio(_model.CacheRead, turnPrompt) : "";
-        DrawText(g, remText, _fSmall, p.Text, new Rectangle(rcCtx.X + 12, rcCtx.Y + 90, 170, 16), StringAlignment.Near);
-        DrawText(g, turnCache, _fSmall, p.Muted, new Rectangle(rcCtx.X + 185, rcCtx.Y + 90, cardW - 197, 16), StringAlignment.Far);
+        string turnCache = turnPrompt > 0 ? "Cache " + FormatRatio(_model.CacheRead, turnPrompt) : "";
+        DrawText(g, remText, _fSmall, p.Text, new Rectangle(rcCtx.X + S(12), rcCtx.Y + S(87), S(210), S(16)), StringAlignment.Near);
+        DrawText(g, turnCache, _fSmall, p.Muted, new Rectangle(rcCtx.X + S(224), rcCtx.Y + S(87), cardW - S(236), S(16)), StringAlignment.Far);
 
-        using (var pen = new Pen(p.Rule)) g.DrawLine(pen, rcCtx.X + 12, rcCtx.Y + 114, rcCtx.Right - 12, rcCtx.Y + 114);
+        // Mini 4-segment token breakdown bar
+        DrawBreakdownBar(g, new Rectangle(rcCtx.X + S(12), rcCtx.Y + S(109), cardW - S(24), S(5)), p);
+
+        using (var pen = new Pen(p.Rule)) g.DrawLine(pen, rcCtx.X + S(12), rcCtx.Y + S(125), rcCtx.Right - S(12), rcCtx.Y + S(125));
         string attrText = (!string.IsNullOrEmpty(_model.ModelName) ? _model.ModelName : "No model") +
-            (!string.IsNullOrEmpty(_model.Workspace) ? "  ·  " + _model.Workspace : "");
-        DrawText(g, attrText, _fSmall, p.Muted, new Rectangle(rcCtx.X + 12, rcCtx.Y + 121, cardW - 24, 18), StringAlignment.Near);
+            (!string.IsNullOrEmpty(_model.Workspace) ? "  \u00B7  " + _model.Workspace : "");
+        DrawText(g, attrText, _fSmall, p.Muted, new Rectangle(rcCtx.X + S(12), rcCtx.Y + S(133), cardW - S(24), S(18)), StringAlignment.Near);
 
-        y += ctxH + 10;
+        y += ctxH + S(10);
 
         // 3. Quota Pools Card
         int poolCount = Math.Min(3, _model.Pools.Count);
-        int quotaH = poolCount == 0 ? 70 : 38 + poolCount * 46;
+        int quotaH = S(poolCount == 0 ? 70 : 38 + poolCount * 46);
         Rectangle rcQuota = new Rectangle(pad, y, cardW, quotaH);
         DrawCard(g, rcQuota, p);
-        DrawText(g, "Quota pools", _fSection, p.Text, new Rectangle(rcQuota.X + 12, rcQuota.Y + 10, 110, 18), StringAlignment.Near);
-        DrawText(g, _model.ModelName, _fSmall, p.Muted, new Rectangle(rcQuota.X + 120, rcQuota.Y + 11, cardW - 132, 16), StringAlignment.Far);
+        DrawText(g, "Quota pools", _fSection, p.Text, new Rectangle(rcQuota.X + S(12), rcQuota.Y + S(10), S(110), S(18)), StringAlignment.Near);
+        DrawText(g, _model.ModelName, _fSmall, p.Muted, new Rectangle(rcQuota.X + S(120), rcQuota.Y + S(11), cardW - S(132), S(16)), StringAlignment.Far);
 
         if (poolCount == 0)
         {
-            DrawText(g, "Quota buckets appear once a backend connects.", _fSmall, p.Muted, new Rectangle(rcQuota.X + 12, rcQuota.Y + 38, cardW - 24, 18), StringAlignment.Near);
+            DrawText(g, "Quota buckets appear once a backend connects.", _fSmall, p.Muted, new Rectangle(rcQuota.X + S(12), rcQuota.Y + S(38), cardW - S(24), S(18)), StringAlignment.Near);
         }
         else
         {
-            int py = rcQuota.Y + 34;
+            int py = rcQuota.Y + S(34);
             for (int i = 0; i < poolCount; i++)
             {
                 FlyoutQuotaGroup grp = _model.Pools[i];
-                if (i > 0) using (var pen = new Pen(p.Rule)) g.DrawLine(pen, rcQuota.X + 12, py - 4, rcQuota.Right - 12, py - 4);
+                if (i > 0) using (var pen = new Pen(p.Rule)) g.DrawLine(pen, rcQuota.X + S(12), py - S(4), rcQuota.Right - S(12), py - S(4));
                 if (grp.Active)
                 {
-                    using (var ab = new SolidBrush(p.Accent)) g.FillRectangle(ab, rcQuota.X + 1, py + 1, 3, 34);
+                    using (var ab = new SolidBrush(p.Accent)) g.FillRectangle(ab, rcQuota.X + 1, py + 1, S(3), S(34));
                 }
-                DrawText(g, grp.Label, _fBold, p.Text, new Rectangle(rcQuota.X + 12, py, cardW - 80, 16), StringAlignment.Near);
-                if (grp.Active) DrawBadge(g, new Rectangle(rcQuota.Right - 58, py - 1, 46, 17), "Active", p.Accent, p);
+                DrawText(g, grp.Label, _fBold, p.Text, new Rectangle(rcQuota.X + S(12), py, cardW - S(80), S(16)), StringAlignment.Near);
+                if (grp.Active) DrawBadge(g, new Rectangle(rcQuota.Right - S(58), py - 1, S(46), S(17)), "Active", p.Accent, p);
 
-                int halfW = (cardW - 36) / 2;
-                DrawQuotaBucket(g, new Rectangle(rcQuota.X + 12, py + 19, halfW, 20), "5h", grp.FiveHour, p);
-                DrawQuotaBucket(g, new Rectangle(rcQuota.X + 24 + halfW, py + 19, halfW, 20), "Week", grp.Weekly, p);
-                py += 46;
+                int halfW = (cardW - S(36)) / 2;
+                DrawQuotaBucket(g, new Rectangle(rcQuota.X + S(12), py + S(19), halfW, S(20)), "5h", grp.FiveHour, p);
+                DrawQuotaBucket(g, new Rectangle(rcQuota.X + S(24) + halfW, py + S(19), halfW, S(20)), "Week", grp.Weekly, p);
+                py += S(46);
             }
         }
 
-        y += quotaH + 10;
+        y += quotaH + S(10);
 
         // 4. 3-Column KPI Strip
-        int kpiH = 66;
+        int kpiH = S(68);
         Rectangle rcKpi = new Rectangle(pad, y, cardW, kpiH);
         DrawCard(g, rcKpi, p);
         int colW = cardW / 3;
@@ -560,30 +641,33 @@ internal sealed class TrayFlyoutForm : Form
         DrawKpiCol(g, new Rectangle(rcKpi.X, rcKpi.Y, colW, kpiH), "Output speed", speedVal, speedSub, p);
         using (var pen = new Pen(p.Rule))
         {
-            g.DrawLine(pen, rcKpi.X + colW, rcKpi.Y + 10, rcKpi.X + colW, rcKpi.Bottom - 10);
-            g.DrawLine(pen, rcKpi.X + colW * 2, rcKpi.Y + 10, rcKpi.X + colW * 2, rcKpi.Bottom - 10);
+            g.DrawLine(pen, rcKpi.X + colW, rcKpi.Y + S(10), rcKpi.X + colW, rcKpi.Bottom - S(10));
+            g.DrawLine(pen, rcKpi.X + colW * 2, rcKpi.Y + S(10), rcKpi.X + colW * 2, rcKpi.Bottom - S(10));
         }
         DrawKpiCol(g, new Rectangle(rcKpi.X + colW, rcKpi.Y, colW, kpiH), "Cache hit", cacheVal, cacheSub, p);
         DrawKpiCol(g, new Rectangle(rcKpi.X + colW * 2, rcKpi.Y, cardW - colW * 2, kpiH), "Observed today", todayVal, todaySub, p);
 
         // 5. Footer Strip
-        int footY = H - 30;
+        int footY = H - S(30);
         bool needsAuth = _model.Status == "unauthorized";
         bool relaunching = needsAuth && _model.Relaunching;
-        int primaryW = needsAuth ? 128 : 108;
-        _rcOpenAg = new Rectangle(pad, footY - 2, primaryW, 22);
+        int primaryW = S(needsAuth ? 132 : 114);
+        _rcOpenAg = new Rectangle(pad, footY - S(2), primaryW, S(22));
         string footLabel = relaunching ? "Relaunching…" : (needsAuth ? "Relaunch Antigravity" : "Antigravity Panel");
         Color footColor = relaunching ? p.Muted : (_hoveredId == "openAg" ? p.Text : (needsAuth ? p.Warn : p.Accent));
         DrawText(g, footLabel, _fBold, footColor, _rcOpenAg, StringAlignment.Near);
 
         int sepX = pad + primaryW;
-        DrawText(g, "\u00B7", _fSmall, p.Muted, new Rectangle(sepX, footY, 12, 18), StringAlignment.Center);
+        DrawText(g, "\u00B7", _fSmall, p.Muted, new Rectangle(sepX, footY, S(12), S(18)), StringAlignment.Center);
 
-        _rcRelaunchIde = new Rectangle(sepX + 12, footY - 2, 82, 22);
-        DrawText(g, "Relaunch IDE", _fBold, _hoveredId == "relaunchIde" ? p.Text : p.Accent, _rcRelaunchIde, StringAlignment.Near);
+        int secW = S(needsAuth ? 86 : 64);
+        _rcSecondary = new Rectangle(sepX + S(12), footY - S(2), secW, S(22));
+        string secLabel = needsAuth ? "Relaunch IDE" : (_copied ? "Copied!" : "Copy");
+        Color secColor = _copied ? p.Ok : (_hoveredId == "secondary" ? p.Text : (needsAuth ? p.Accent : p.Muted));
+        DrawText(g, secLabel, _fBold, secColor, _rcSecondary, StringAlignment.Near);
 
-        string checkedLabel = !string.IsNullOrEmpty(_model.CheckedTime) ? "Updated " + _model.CheckedTime : "Local · 127.0.0.1";
-        DrawText(g, checkedLabel, _fSmall, p.Muted, new Rectangle(W - pad - 120, footY, 120, 18), StringAlignment.Far);
+        string checkedLabel = !string.IsNullOrEmpty(_model.CheckedTime) ? "Updated " + _model.CheckedTime : "Local \u00B7 127.0.0.1";
+        DrawText(g, checkedLabel, _fSmall, p.Muted, new Rectangle(W - pad - S(124), footY, S(124), S(18)), StringAlignment.Far);
 
         // Outer crisp 1px border
         using (var pen = new Pen(p.Border)) g.DrawRectangle(pen, 0, 0, W - 1, H - 1);
@@ -591,58 +675,93 @@ internal sealed class TrayFlyoutForm : Form
 
     private void DrawCard(Graphics g, Rectangle rect, FlyoutPalette p)
     {
-        using (GraphicsPath path = RoundedRect(rect, 8))
+        int r = S(8);
+        using (GraphicsPath path = RoundedRect(rect, r))
         {
             using (var fill = new SolidBrush(p.Surface)) g.FillPath(fill, path);
             using (var pen = new Pen(p.Border)) g.DrawPath(pen, path);
+        }
+        using (var spec = new Pen(p.Specular))
+        {
+            g.DrawLine(spec, rect.X + r, rect.Y + 1, rect.Right - r, rect.Y + 1);
+        }
+    }
+
+    private void DrawBreakdownBar(Graphics g, Rectangle rect, FlyoutPalette p)
+    {
+        long total = _model.Input + _model.CacheRead + _model.CacheCreate + _model.Output;
+        using (GraphicsPath track = RoundedRect(rect, S(2)))
+        using (var tb = new SolidBrush(p.Track)) g.FillPath(tb, track);
+        if (total <= 0) return;
+
+        long[] vals = { _model.Input, _model.CacheRead, _model.CacheCreate, _model.Output };
+        Color[] cols = { p.SegInput, p.SegCache, p.SegCreate, p.SegOutput };
+        int x = rect.X;
+        int right = rect.Right;
+        for (int i = 0; i < vals.Length; i++)
+        {
+            if (vals[i] <= 0 || x >= right) continue;
+            int w = (int)Math.Round(rect.Width * (vals[i] / (double)total));
+            if (w < 2) w = 2;
+            if (x + w > right) w = right - x;
+            using (var b = new SolidBrush(cols[i])) g.FillRectangle(b, x, rect.Y, w, rect.Height);
+            x += w + 1;
         }
     }
 
     private void DrawIconButton(Graphics g, Rectangle rect, string id, FlyoutPalette p)
     {
         bool hot = _hoveredId == id;
-        using (GraphicsPath path = RoundedRect(rect, 6))
+        bool activePin = id == "pin" && _pinned;
+        using (GraphicsPath path = RoundedRect(rect, S(6)))
         {
-            using (var fill = new SolidBrush(hot ? p.Hover : p.SurfaceAlt)) g.FillPath(fill, path);
-            using (var pen = new Pen(p.Border)) g.DrawPath(pen, path);
+            Color fillCol = activePin ? Color.FromArgb(_darkTheme ? 40 : 28, p.Accent) : (hot ? p.Hover : p.SurfaceAlt);
+            Color borderCol = activePin ? p.Accent : p.Border;
+            using (var fill = new SolidBrush(fillCol)) g.FillPath(fill, path);
+            using (var pen = new Pen(borderCol)) g.DrawPath(pen, path);
         }
-        using (var pen = new Pen(hot ? p.Text : p.Muted, 1.5f))
+        Color glyphColor = activePin ? p.Accent : (hot ? p.Text : p.Muted);
+        using (var pen = new Pen(glyphColor, 1.5f * _dpiScale))
         {
             pen.StartCap = LineCap.Round;
             pen.EndCap = LineCap.Round;
             int cx = rect.X + rect.Width / 2;
             int cy = rect.Y + rect.Height / 2;
-            if (id == "close")
+            int d = S(4);
+            if (id == "pin")
             {
-                g.DrawLine(pen, cx - 4, cy - 4, cx + 4, cy + 4);
-                g.DrawLine(pen, cx + 4, cy - 4, cx - 4, cy + 4);
+                g.DrawLine(pen, cx - d + 1, cy - d + 1, cx + d - 1, cy - d + 1);
+                g.DrawLine(pen, cx, cy - d + 1, cx, cy + d);
+                g.DrawLine(pen, cx - d + 1, cy, cx + d - 1, cy);
+            }
+            else if (id == "close")
+            {
+                g.DrawLine(pen, cx - d, cy - d, cx + d, cy + d);
+                g.DrawLine(pen, cx + d, cy - d, cx - d, cy + d);
             }
             else if (id == "refresh")
             {
-                g.DrawArc(pen, cx - 5, cy - 5, 10, 10, 35, 290);
-                g.DrawLine(pen, cx + 3, cy - 5, cx + 5, cy - 2);
-                g.DrawLine(pen, cx + 5, cy - 2, cx + 2, cy - 2);
+                int r5 = S(5);
+                g.DrawArc(pen, cx - r5, cy - r5, r5 * 2, r5 * 2, 35, 290);
+                g.DrawLine(pen, cx + S(3), cy - r5, cx + r5, cy - S(2));
+                g.DrawLine(pen, cx + r5, cy - S(2), cx + S(2), cy - S(2));
             }
             else if (id == "theme")
             {
                 if (_darkTheme)
                 {
-                    // Sun icon (switch to Light)
-                    g.DrawEllipse(pen, cx - 3, cy - 3, 6, 6);
-                    g.DrawLine(pen, cx, cy - 6, cx, cy - 5);
-                    g.DrawLine(pen, cx, cy + 5, cx, cy + 6);
-                    g.DrawLine(pen, cx - 6, cy, cx - 5, cy);
-                    g.DrawLine(pen, cx + 5, cy, cx + 6, cy);
-                    g.DrawLine(pen, cx - 4, cy - 4, cx - 3, cy - 3);
-                    g.DrawLine(pen, cx + 3, cy + 3, cx + 4, cy + 4);
-                    g.DrawLine(pen, cx + 4, cy - 4, cx + 3, cy - 3);
-                    g.DrawLine(pen, cx - 3, cy + 3, cx - 4, cy + 4);
+                    int r3 = S(3), r5 = S(5), r6 = S(6);
+                    g.DrawEllipse(pen, cx - r3, cy - r3, r3 * 2, r3 * 2);
+                    g.DrawLine(pen, cx, cy - r6, cx, cy - r5);
+                    g.DrawLine(pen, cx, cy + r5, cx, cy + r6);
+                    g.DrawLine(pen, cx - r6, cy, cx - r5, cy);
+                    g.DrawLine(pen, cx + r5, cy, cx + r6, cy);
                 }
                 else
                 {
-                    // Moon icon (switch to Dark)
-                    g.DrawArc(pen, cx - 5, cy - 5, 10, 10, 45, 250);
-                    g.DrawArc(pen, cx - 2, cy - 5, 8, 8, 95, 160);
+                    int r5 = S(5);
+                    g.DrawArc(pen, cx - r5, cy - r5, r5 * 2, r5 * 2, 45, 250);
+                    g.DrawArc(pen, cx - S(2), cy - r5, S(8), S(8), 95, 160);
                 }
             }
         }
@@ -650,7 +769,7 @@ internal sealed class TrayFlyoutForm : Form
 
     private void DrawBadge(Graphics g, Rectangle rect, string text, Color tone, FlyoutPalette p)
     {
-        using (GraphicsPath path = RoundedRect(rect, 4))
+        using (GraphicsPath path = RoundedRect(rect, S(4)))
         {
             using (var fill = new SolidBrush(Color.FromArgb(_darkTheme ? 34 : 24, tone))) g.FillPath(fill, path);
             using (var pen = new Pen(Color.FromArgb(_darkTheme ? 90 : 75, tone))) g.DrawPath(pen, path);
@@ -661,14 +780,15 @@ internal sealed class TrayFlyoutForm : Form
     private void DrawProgressBar(Graphics g, Rectangle rect, double percent, Color fillColor, FlyoutPalette p, int warnMark)
     {
         double clamped = Math.Max(0, Math.Min(100, percent));
-        using (GraphicsPath track = RoundedRect(rect, 3))
+        int rad = Math.Max(2, rect.Height / 2);
+        using (GraphicsPath track = RoundedRect(rect, rad))
         using (var tb = new SolidBrush(p.Track)) g.FillPath(tb, track);
 
         int fillW = (int)Math.Round(rect.Width * (clamped / 100.0));
         if (fillW > 2)
         {
             Rectangle fillRect = new Rectangle(rect.X, rect.Y, fillW, rect.Height);
-            using (GraphicsPath fp = RoundedRect(fillRect, 3))
+            using (GraphicsPath fp = RoundedRect(fillRect, Math.Min(rad, fillW / 2)))
             using (var fb = new SolidBrush(fillColor)) g.FillPath(fb, fp);
         }
         if (warnMark > 0 && warnMark < 100)
@@ -687,17 +807,17 @@ internal sealed class TrayFlyoutForm : Form
         }
         string reset = FormatCountdown(bucket.ResetsAt);
         string right = (!string.IsNullOrEmpty(reset) ? reset + "  " : "") + FormatPercent(bucket.Percent.Value);
-        DrawText(g, label, _fSmall, p.Muted, new Rectangle(rect.X, rect.Y, 40, 13), StringAlignment.Near);
-        DrawText(g, right, _fSmall, p.Text, new Rectangle(rect.X + 32, rect.Y, rect.Width - 32, 13), StringAlignment.Far);
+        DrawText(g, label, _fSmall, p.Muted, new Rectangle(rect.X, rect.Y, S(40), S(13)), StringAlignment.Near);
+        DrawText(g, right, _fSmall, p.Text, new Rectangle(rect.X + S(32), rect.Y, rect.Width - S(32), S(13)), StringAlignment.Far);
         Color barTone = bucket.Percent.Value <= 10 ? p.Danger : bucket.Percent.Value <= 20 ? p.Warn : p.Accent;
-        DrawProgressBar(g, new Rectangle(rect.X, rect.Y + 15, rect.Width, 4), bucket.Percent.Value, barTone, p, 0);
+        DrawProgressBar(g, new Rectangle(rect.X, rect.Y + S(15), rect.Width, S(4)), bucket.Percent.Value, barTone, p, 0);
     }
 
     private void DrawKpiCol(Graphics g, Rectangle rect, string label, string value, string sub, FlyoutPalette p)
     {
-        DrawText(g, label, _fSmall, p.Muted, new Rectangle(rect.X + 10, rect.Y + 8, rect.Width - 14, 15), StringAlignment.Near);
-        DrawText(g, value, _fKpi, p.Text, new Rectangle(rect.X + 10, rect.Y + 23, rect.Width - 14, 22), StringAlignment.Near);
-        DrawText(g, sub, _fSmall, p.Muted, new Rectangle(rect.X + 10, rect.Y + 46, rect.Width - 14, 15), StringAlignment.Near);
+        DrawText(g, label, _fSmall, p.Muted, new Rectangle(rect.X + S(10), rect.Y + S(8), rect.Width - S(14), S(15)), StringAlignment.Near);
+        DrawText(g, value, _fKpi, p.Text, new Rectangle(rect.X + S(10), rect.Y + S(23), rect.Width - S(14), S(23)), StringAlignment.Near);
+        DrawText(g, sub, _fSmall, p.Muted, new Rectangle(rect.X + S(10), rect.Y + S(47), rect.Width - S(14), S(15)), StringAlignment.Near);
     }
 
     private static void DrawText(Graphics g, string text, Font font, Color color, Rectangle rect, StringAlignment align)
@@ -753,6 +873,8 @@ internal sealed class TrayFlyoutForm : Form
                 m.Used = Int64(usage, "used");
                 m.Capacity = Int64(usage, "capacity");
                 m.Remaining = Int64(usage, "remaining");
+                long? turns = Int64(usage, "estimatedTurnsLeft");
+                m.EstimatedTurnsLeft = turns.HasValue ? (int?)Math.Max(0, Math.Min(999, turns.Value)) : null;
                 m.Source = Str(usage, "source") ?? "";
                 m.Input = Int64(usage, "input") ?? 0;
                 m.CacheRead = Int64(usage, "cacheRead") ?? 0;
@@ -907,6 +1029,7 @@ internal sealed class TrayFlyoutForm : Form
         if (disposing)
         {
             _pollTimer.Dispose();
+            _copyTimer.Dispose();
             if (_brandIcon != null) _brandIcon.Dispose();
             _fTitle.Dispose(); _fSection.Dispose(); _fHero.Dispose(); _fMono.Dispose();
             _fBody.Dispose(); _fBold.Dispose(); _fSmall.Dispose(); _fKpi.Dispose();
