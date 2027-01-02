@@ -11,9 +11,25 @@ import { formatCountdown, formatExact, formatPercent, formatPercentWhole, format
 import { appLabel, buildStatusText, escapeMarkdown, usageBand, visibleQuota } from '../core/presentation';
 
 import { Snapshot } from './snapshot';
-import { STRINGS } from './strings';
+import { COMMANDS, STRINGS } from './strings';
 import { quotaAt, quotaBucket, resolveQuotaGroup } from '../core/quota';
 import { snippetPreferences } from '../core/snippet';
+
+const TOOLTIP_COMMANDS: readonly string[] = [
+  COMMANDS.openDashboard,
+  COMMANDS.refresh,
+  COMMANDS.selectBackend,
+];
+
+/** Render a compact 10-segment visual meter bar clamped to 0..100%. */
+export function renderMeterBar(percent: number | null, segments = 10): string {
+  if (percent === null || !Number.isFinite(percent)) {
+    return '';
+  }
+  const clamped = Math.max(0, Math.min(100, percent));
+  const filled = Math.round((clamped / 100) * segments);
+  return '▰'.repeat(filled) + '▱'.repeat(Math.max(0, segments - filled));
+}
 
 export class StatusBar implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
@@ -110,6 +126,7 @@ function backgroundFor(snapshot: Snapshot): vscode.ThemeColor | undefined {
 export function tooltipFor(snapshot: Snapshot): vscode.MarkdownString {
   const tooltip = new vscode.MarkdownString(undefined, true);
   tooltip.supportThemeIcons = true;
+  tooltip.isTrusted = { enabledCommands: TOOLTIP_COMMANDS };
 
   if (snapshot.status === 'starting') {
     tooltip.appendMarkdown(STRINGS.statusBar.starting);
@@ -163,12 +180,17 @@ export function tooltipFor(snapshot: Snapshot): vscode.MarkdownString {
   }
 
   const percent = usage.percent === null ? null : formatPercent(usage.percent);
+  const meter = renderMeterBar(usage.percent);
   const used = `\`${formatTokens(usage.used)}${usage.capacity === null ? '' : ` / ${formatTokens(usage.capacity)}`}\``;
   tooltip.appendMarkdown(
-    `${percent === null ? `${used} tokens` : `**${percent}** used \u00b7 ${used} tokens`}\n`,
+    `${percent === null ? `${used} tokens` : `**${percent}** used \u00b7 ${used} tokens`}${meter ? `  \`${meter}\`` : ''}\n`,
   );
   if (usage.remaining !== null) {
-    tooltip.appendMarkdown(`\`${formatTokens(usage.remaining)}\` left\n`);
+    const turns =
+      typeof usage.estimatedTurnsLeft === 'number' && Number.isFinite(usage.estimatedTurnsLeft)
+        ? ` \u00b7 \`~${usage.estimatedTurnsLeft} ${usage.estimatedTurnsLeft === 1 ? 'turn' : 'turns'} left\``
+        : '';
+    tooltip.appendMarkdown(`\`${formatTokens(usage.remaining)}\` left${turns}\n`);
   }
 
   tooltip.appendMarkdown('\n| | |\n|:--|:--|\n');
@@ -179,24 +201,39 @@ export function tooltipFor(snapshot: Snapshot): vscode.MarkdownString {
   if (typeof usage.tokPerSec === 'number' && usage.tokPerSec > 0) {
     row(tooltip, 'Output speed', `\`${formatRate(usage.tokPerSec)}\``);
   }
+  const promptTotal = usage.input + usage.cacheRead + usage.cacheCreate;
+  if (promptTotal > 0 && usage.cacheRead > 0) {
+    const cachePct = usage.cacheRead >= promptTotal
+      ? '100%'
+      : formatPercent(Math.min(99.9, (usage.cacheRead / promptTotal) * 100));
+    row(tooltip, 'Cache hit', `\`${cachePct}\``);
+  }
 
   const quota = activeQuota(snapshot);
   if (quota && snapshot.prefs.showQuota && quota.quotaPercent !== null) {
     const reset = quota.resetsAt ? Date.parse(quota.resetsAt) : NaN;
     const suffix = Number.isFinite(reset) ? `, ${STRINGS.tooltip.resetsIn} ${formatCountdown(reset)}` : '';
+    const qBar = renderMeterBar(quota.quotaPercent);
     row(
       tooltip,
       STRINGS.tooltip.quota,
-      `**${formatPercentWhole(quota.quotaPercent)}** left${suffix}`,
+      `${qBar ? `\`${qBar}\` ` : ''}**${formatPercentWhole(quota.quotaPercent)}** left${suffix}`,
     );
   }
 
   if (snapshot.quota) {
     const quotaModel = conversation.selectedModelName ?? conversation.modelName;
     const weekly = quotaBucket(snapshot.quota, quotaModel, 'weekly');
-    row(tooltip, 'Weekly quota', weekly ? `${formatPercent(weekly.percent!)} left${weekly.resetsAt ? `, resets in ${formatCountdown(Date.parse(weekly.resetsAt))}` : ''}` : 'Unavailable');
+    const wBar = weekly ? renderMeterBar(weekly.percent) : '';
+    row(
+      tooltip,
+      'Weekly quota',
+      weekly
+        ? `${wBar ? `\`${wBar}\` ` : ''}${formatPercent(weekly.percent!)} left${weekly.resetsAt ? `, resets in ${formatCountdown(Date.parse(weekly.resetsAt))}` : ''}`
+        : 'Unavailable',
+    );
     row(tooltip, 'Quota group', escapeMarkdown(resolveQuotaGroup(snapshot.quota.groups, quotaModel)?.label ?? 'Not identified'));
-    row(tooltip, 'Quota source', `${quotaAt(snapshot.quota).status} · automatic 5-second refresh`);
+    row(tooltip, 'Quota source', `${quotaAt(snapshot.quota).status} \u00b7 5s cadence`);
   }
 
   row(
@@ -312,9 +349,13 @@ function appendFooter(tooltip: vscode.MarkdownString, snapshot: Snapshot): void 
   if (snapshot.conversation) {
     pieces.push(`${formatExact(snapshot.conversation.stepCount)} steps`);
   }
-  tooltip.appendMarkdown('\n\n');
+  tooltip.appendMarkdown('\n\n---\n\n');
   if (pieces.length > 0) {
     tooltip.appendMarkdown(`${pieces.join(' \u00b7 ')}\n\n`);
   }
-  tooltip.appendMarkdown(`$(dashboard) ${STRINGS.tooltip.openDashboard}`);
+  tooltip.appendMarkdown(
+    `$(dashboard) [${STRINGS.tooltip.openDashboard}](command:${COMMANDS.openDashboard}) \u00b7 ` +
+    `$(refresh) [${STRINGS.actions.refresh}](command:${COMMANDS.refresh}) \u00b7 ` +
+    `$(server) [${STRINGS.actions.selectBackend}](command:${COMMANDS.selectBackend})`,
+  );
 }

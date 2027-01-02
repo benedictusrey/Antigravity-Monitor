@@ -143,3 +143,50 @@ test('custom native status includes independent live 5h and weekly fields', () =
   assert.match(statusText(withRate as never), /214 tok\/s/);
   assert.match((tooltipFor(withRate as never) as unknown as { value: string }).value, /Output speed \| `214 tok\/s`/);
 });
+
+test('renderMeterBar formats a 10-segment visual gauge clamped to 0..100', () => {
+  installVscodeMock(createVscodeMock());
+  const { renderMeterBar } = require('../src/app/statusbar') as typeof import('../src/app/statusbar');
+  assert.equal(renderMeterBar(0), '▱▱▱▱▱▱▱▱▱▱');
+  assert.equal(renderMeterBar(50), '▰▰▰▰▰▱▱▱▱▱');
+  assert.equal(renderMeterBar(100), '▰▰▰▰▰▰▰▰▰▰');
+  assert.equal(renderMeterBar(null), '');
+});
+
+test('tooltip includes visual gauges, headroom, cache hit, and allowlisted action links while neutralizing untrusted titles', () => {
+  installVscodeMock(createVscodeMock());
+  const { tooltipFor } = require('../src/app/statusbar') as typeof import('../src/app/statusbar');
+  const base = snapshot();
+  const state = {
+    ...base,
+    conversation: {
+      ...base.conversation,
+      title: 'Fix [evil](command:workbench.action.terminal.new)',
+      usage: {
+        ...base.conversation.usage,
+        used: 425_000,
+        capacity: 1_000_000,
+        remaining: 575_000,
+        percent: 42.5,
+        input: 20_000,
+        cacheRead: 395_000,
+        cacheCreate: 0,
+        output: 10_000,
+        estimatedTurnsLeft: 14,
+      },
+    },
+  };
+  const tip = tooltipFor(state as never) as unknown as { value: string; isTrusted?: unknown };
+  assert.deepEqual(tip.isTrusted, {
+    enabledCommands: [
+      'antigravityMonitor.openDashboard',
+      'antigravityMonitor.refresh',
+      'antigravityMonitor.selectBackend',
+    ],
+  });
+  assert.match(tip.value, /▰▰▰▰▱▱▱▱▱▱/);
+  assert.match(tip.value, /~14 turns left/);
+  assert.match(tip.value, /Cache hit/);
+  assert.match(tip.value, /\[Open dashboard\]\(command:antigravityMonitor\.openDashboard\)/);
+  assert.doesNotMatch(tip.value, /\[evil\]\(command:workbench\.action\.terminal\.new\)/);
+});
