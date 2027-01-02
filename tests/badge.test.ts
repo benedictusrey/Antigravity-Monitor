@@ -452,8 +452,14 @@ test('toPayload includes headroom, cache hit, speed, and token breakdown segment
 
 test('injected card script bumps version, adds focus-visible styles, queues single snippet key, and avoids visibility flicker', async () => {
   const { INSTALL } = await loadBadgeModule();
+  assert.doesNotThrow(() => new Function(INSTALL), 'INSTALL script must be valid JavaScript');
   assert.match(INSTALL, /window\.__agmVersion === 33/);
   assert.match(INSTALL, /agm-card-style/);
   assert.doesNotMatch(INSTALL, /Object\.keys\(fieldNames\)\.forEach\(function \(name\) \{ queueSetting\(name, prefs\[name\]\); \}\)/);
   assert.doesNotMatch(INSTALL, /card\.style\.visibility = 'hidden'/);
+  assert.match(INSTALL, /data-agm-light/);
+  assert.match(INSTALL, /#107645/);
+  assert.match(INSTALL, /#9f5d00/);
+  assert.match(INSTALL, /#c42537/);
+  assert.match(INSTALL, /#145cd0/);
 });

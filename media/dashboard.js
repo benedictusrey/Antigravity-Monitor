@@ -77,9 +77,11 @@
   function applyTheme(mode) {
     if (mode === 'light' || mode === 'dark') {
       document.documentElement.setAttribute('data-theme', mode);
+      if (document.documentElement.style) document.documentElement.style.colorScheme = mode;
       try { localStorage.setItem(THEME_STORAGE_KEY, mode); } catch (_) {}
     } else {
       document.documentElement.removeAttribute('data-theme');
+      if (document.documentElement.style) document.documentElement.style.colorScheme = '';
       try { localStorage.removeItem(THEME_STORAGE_KEY); } catch (_) {}
     }
     syncThemeButton();

@@ -60,3 +60,11 @@ test('shouldReleaseCompanionBridge unfreezes bridge after 2 consecutive companio
   assert.equal(extension.shouldReleaseCompanionBridge(1), false);
   assert.equal(extension.shouldReleaseCompanionBridge(2), true);
 });
+
+test('isCurrentCompanionGeneration rejects completions from a stopped bridge generation', () => {
+  const mock = createVscodeMock();
+  installVscodeMock(mock);
+  const extension = require('../src/app/extension') as typeof import('../src/app/extension');
+  assert.equal(extension.isCurrentCompanionGeneration(3, 3), true);
+  assert.equal(extension.isCurrentCompanionGeneration(2, 3), false);
+});

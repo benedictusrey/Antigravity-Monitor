@@ -24,7 +24,6 @@ const app = new App({ name: 'Antigravity Monitor', version: '1.4.0' }, {});
 function syncHostContext(ctx: ReturnType<App['getHostContext']>): void {
   if (!ctx) return;
   if (ctx.theme) {
-    applyDocumentTheme(ctx.theme);
     let userOverride: string | null = null;
     try {
       userOverride = localStorage.getItem('agm-theme');
@@ -32,6 +31,7 @@ function syncHostContext(ctx: ReturnType<App['getHostContext']>): void {
       userOverride = null;
     }
     if (userOverride !== 'light' && userOverride !== 'dark') {
+      applyDocumentTheme(ctx.theme);
       document.documentElement.setAttribute('data-theme', ctx.theme);
     }
   }

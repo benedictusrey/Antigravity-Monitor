@@ -571,3 +571,25 @@ test('mergeStateBuckets keeps the larger monotonic counters per bucket when loca
   const merged = mod.mergeStateBuckets(disk, local, true);
   assert.deepEqual(merged['2027-01-02|M525'], { input: 5000, cacheRead: 4000, cacheCreate: 0, output: 600 });
 });
+
+test('mergeStateBuckets sanitises corrupt disk values and mergeStateConfig preserves newer companion config keys', async () => {
+  const mod = await dynamicImport(pathToFileURL(path.join(root, 'tools', 'mcp-app-server.mjs')).href);
+  const disk = { '2027-01-02|M525': { input: 'bad', cacheRead: -10, cacheCreate: Number.NaN, output: 200 } };
+  const local = new Map([['2027-01-02|M525', { input: 300, cacheRead: 400, cacheCreate: 0, output: 100 }]]);
+  const merged = mod.mergeStateBuckets(disk, local, true);
+  assert.deepEqual(merged['2027-01-02|M525'], { input: 300, cacheRead: 400, cacheCreate: 0, output: 200 });
+
+  const diskCfg = { displayMode: 'essentials', warningThreshold: 90 };
+  const localCfg = { displayMode: 'full', warningThreshold: 80, showQuota: false };
+  const mergedCfg = mod.mergeStateConfig(diskCfg, localCfg, new Set(['showQuota']));
+  assert.deepEqual(mergedCfg, { displayMode: 'essentials', warningThreshold: 90, showQuota: false });
+});
+
+test('mcp-app-bridge checks manual agm-theme override before calling applyDocumentTheme and dashboard syncs colorScheme', () => {
+  const bridgeSrc = fs.readFileSync(path.join(root, 'tools', 'mcp-app-bridge.ts'), 'utf8');
+  const dashSrc = fs.readFileSync(path.join(root, 'media', 'dashboard.js'), 'utf8');
+  const overrideIdx = bridgeSrc.indexOf("localStorage.getItem('agm-theme')");
+  const applyIdx = bridgeSrc.indexOf('applyDocumentTheme(ctx.theme)');
+  assert.ok(overrideIdx > 0 && applyIdx > overrideIdx, 'agm-theme override must be checked before applyDocumentTheme');
+  assert.match(dashSrc, /documentElement\.style\.colorScheme/);
+});

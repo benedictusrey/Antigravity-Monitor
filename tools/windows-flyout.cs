@@ -129,6 +129,7 @@ internal sealed class TrayFlyoutForm : Form
     private bool _darkTheme;
     private bool _pinned = false;
     private bool _copied = false;
+    private long _lastHiddenAtMs = 0;
     private float _dpiScale = 1.0f;
     private bool? _emailRevealed = null;
     private bool _fetching = false;
@@ -234,9 +235,16 @@ internal sealed class TrayFlyoutForm : Form
 
     private FlyoutPalette Palette { get { return _darkTheme ? FlyoutPalette.Dark : FlyoutPalette.Light; } }
 
+    private static bool ShouldSuppressReopen(long hiddenAtMs, long nowMs)
+    {
+        return hiddenAtMs > 0 && nowMs >= hiddenAtMs && (nowMs - hiddenAtMs) < 250;
+    }
+
     public void ToggleFlyout()
     {
         if (Visible) { HideFlyout(); return; }
+        long nowMs = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+        if (ShouldSuppressReopen(_lastHiddenAtMs, nowMs)) return;
         ShowFlyout();
     }
 
@@ -253,6 +261,7 @@ internal sealed class TrayFlyoutForm : Form
 
     public void HideFlyout()
     {
+        _lastHiddenAtMs = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
         _pollTimer.Stop();
         Hide();
     }

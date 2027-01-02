@@ -97,27 +97,49 @@ let latest = null;
 let saveTimer = null;
 let stateDirty = false;
 let usageDirty = false;
+const dirtyConfigKeys = new Set();
+
+function nonNegFinite(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+}
 
 /** Preserve newer companion-recorded usage buckets on disk when the MCP server flushes preferences. */
 export function mergeStateBuckets(diskBuckets, localBuckets, hasLocalWrites) {
-  const disk = diskBuckets && typeof diskBuckets === 'object' ? diskBuckets : {};
+  const cleanDisk = serialiseBuckets(sanitiseBuckets(diskBuckets));
   if (!hasLocalWrites) {
-    return { ...disk };
+    return cleanDisk;
   }
-  const merged = { ...disk };
+  const merged = { ...cleanDisk };
   const localObj = localBuckets instanceof Map ? serialiseBuckets(localBuckets) : (localBuckets ?? {});
   for (const [key, local] of Object.entries(localObj)) {
     const existing = merged[key];
+    const lIn = nonNegFinite(local?.input);
+    const lCr = nonNegFinite(local?.cacheRead);
+    const lCc = nonNegFinite(local?.cacheCreate);
+    const lOut = nonNegFinite(local?.output);
     if (!existing) {
-      merged[key] = { ...local };
+      merged[key] = { input: lIn, cacheRead: lCr, cacheCreate: lCc, output: lOut };
       continue;
     }
     merged[key] = {
-      input: Math.max(existing.input || 0, local.input || 0),
-      cacheRead: Math.max(existing.cacheRead || 0, local.cacheRead || 0),
-      cacheCreate: Math.max(existing.cacheCreate || 0, local.cacheCreate || 0),
-      output: Math.max(existing.output || 0, local.output || 0),
+      input: Math.max(nonNegFinite(existing.input), lIn),
+      cacheRead: Math.max(nonNegFinite(existing.cacheRead), lCr),
+      cacheCreate: Math.max(nonNegFinite(existing.cacheCreate), lCc),
+      output: Math.max(nonNegFinite(existing.output), lOut),
     };
+  }
+  return merged;
+}
+
+/** Merge only MCP-modified preference keys onto the latest disk config so companion edits are never overwritten. */
+export function mergeStateConfig(diskConfig, localConfig, dirtyKeys) {
+  const merged = diskConfig && typeof diskConfig === 'object' ? { ...diskConfig } : {};
+  if (dirtyKeys && dirtyKeys.size > 0 && localConfig && typeof localConfig === 'object') {
+    for (const key of dirtyKeys) {
+      if (Object.prototype.hasOwnProperty.call(localConfig, key)) {
+        merged[key] = localConfig[key];
+      }
+    }
   }
   return merged;
 }
@@ -126,13 +148,14 @@ function flushState() {
   if (!stateDirty) return;
   const existing = loadState(stateFile);
   saveState(stateFile, {
-    config,
+    config: mergeStateConfig(existing.config, config, dirtyConfigKeys),
     buckets: mergeStateBuckets(existing.buckets, buckets, usageDirty),
     limits: existing.limits,
     appBuild: existing.appBuild,
   });
   stateDirty = false;
   usageDirty = false;
+  dirtyConfigKeys.clear();
 }
 
 function scheduleSave() {
@@ -279,6 +302,7 @@ function applyCommand(message) {
       return;
     case 'updateSetting':
       config[message.key] = message.value;
+      dirtyConfigKeys.add(message.key);
       stateDirty = true;
       scheduleSave();
       if (embeddedStarted) monitor.updatePreferences();

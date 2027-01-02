@@ -238,17 +238,23 @@ export const INSTALL = `(function () {
     var styleNode = document.createElement('style');
     styleNode.setAttribute('data-agm-style', 'agm-card-style');
     styleNode.textContent = [
-      '[data-agm-card] button:focus-visible,[data-agm-card] a:focus-visible,[data-agm-card] input:focus-visible{outline:2px solid var(--ring,#559bf0);outline-offset:2px;border-radius:6px}',
+      '[data-agm-card]{--agm-ok:#34c785;--agm-warn:#e5ae42;--agm-danger:#ee5d72;--agm-accent:var(--ring,#559bf0)}',
+      '[data-agm-card][data-agm-light="1"]{--agm-ok:#107645;--agm-warn:#9f5d00;--agm-danger:#c42537;--agm-accent:#145cd0}',
+      '@media(prefers-color-scheme:light){[data-agm-card]:not([data-agm-light="0"]){--agm-ok:#107645;--agm-warn:#9f5d00;--agm-danger:#c42537;--agm-accent:#145cd0}}',
+      '[data-agm-card] .agm-chip[data-agm-tone="measured"]{color:var(--agm-ok);border-color:color-mix(in srgb,var(--agm-ok) 45%,transparent)}',
+      '[data-agm-card] .agm-chip[data-agm-tone="estimated"],[data-agm-card] .agm-chip[data-agm-tone="stale"]{color:var(--agm-warn);border-color:color-mix(in srgb,var(--agm-warn) 45%,transparent)}',
+      '[data-agm-card] .agm-chip[data-agm-tone="auth"]{color:var(--agm-danger);border-color:color-mix(in srgb,var(--agm-danger) 45%,transparent)}',
+      '[data-agm-card] button:focus-visible,[data-agm-card] a:focus-visible,[data-agm-card] input:focus-visible{outline:2px solid var(--agm-accent);outline-offset:2px;border-radius:6px}',
       '[data-agm-card] .agm-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted-foreground,#9aa3b5);font:inherit;font-size:12px;font-weight:500;min-height:28px;padding:0 9px;cursor:pointer;text-decoration:none;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease,transform 90ms ease}',
       '[data-agm-card] .agm-btn:hover:not(:disabled){background:var(--secondary,rgba(128,128,128,0.14));color:var(--foreground,currentColor)}',
       '[data-agm-card] .agm-btn:active:not(:disabled){transform:scale(0.975)}',
-      '[data-agm-card] .agm-btn--primary{color:var(--ring,#559bf0);border-color:color-mix(in srgb,var(--ring,#559bf0) 32%,transparent);background:color-mix(in srgb,var(--ring,#559bf0) 10%,transparent);font-weight:600}',
-      '[data-agm-card] .agm-btn--primary:hover{background:color-mix(in srgb,var(--ring,#559bf0) 18%,transparent);border-color:color-mix(in srgb,var(--ring,#559bf0) 50%,transparent);color:var(--ring,#559bf0)}',
+      '[data-agm-card] .agm-btn--primary{color:var(--agm-accent);border-color:color-mix(in srgb,var(--agm-accent) 32%,transparent);background:color-mix(in srgb,var(--agm-accent) 10%,transparent);font-weight:600}',
+      '[data-agm-card] .agm-btn--primary:hover{background:color-mix(in srgb,var(--agm-accent) 18%,transparent);border-color:color-mix(in srgb,var(--agm-accent) 50%,transparent);color:var(--agm-accent)}',
       '[data-agm-card] .agm-seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--secondary,rgba(128,128,128,0.15));border:1px solid var(--border,rgba(128,128,128,0.18));gap:2px}',
       '[data-agm-card] .agm-seg-btn{appearance:none;border:0;background:transparent;color:var(--muted-foreground,#9aa3b5);font:inherit;font-size:11.5px;font-weight:500;min-height:24px;padding:2px 9px;border-radius:6px;cursor:pointer;transition:background-color 140ms ease,color 140ms ease,box-shadow 140ms ease}',
       '[data-agm-card] .agm-seg-btn[aria-pressed="true"]{background:var(--popover,var(--card,#141821));color:var(--foreground,currentColor);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.22),inset 0 1px 0 rgba(255,255,255,0.07)}',
       '[data-agm-card] .agm-chip-opt{display:flex;align-items:center;gap:7px;min-height:28px;padding:2px 8px;border-radius:7px;border:1px solid var(--border,rgba(128,128,128,0.18));background:var(--secondary,rgba(128,128,128,0.08));cursor:pointer;font-size:12px;transition:border-color 140ms ease,background-color 140ms ease}',
-      '[data-agm-card] .agm-chip-opt:hover{border-color:color-mix(in srgb,var(--ring,#559bf0) 45%,var(--border,rgba(128,128,128,0.28)))}',
+      '[data-agm-card] .agm-chip-opt:hover{border-color:color-mix(in srgb,var(--agm-accent) 45%,var(--border,rgba(128,128,128,0.28)))}',
       '@media(prefers-reduced-motion:reduce){[data-agm-card],[data-agm-card] *{transition:none!important;animation:none!important}}'
     ].join('');
     document.head.appendChild(styleNode);
@@ -663,6 +669,7 @@ export const INSTALL = `(function () {
     ident.appendChild(app);
     ident.appendChild(title);
     var chip = mk('span', 'font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,0.25));color:var(--muted-foreground,#9aa3b5);flex:0 0 auto;white-space:nowrap');
+    chip.className = 'agm-chip';
     head.appendChild(ident);
     head.appendChild(chip);
 
@@ -991,12 +998,23 @@ export const INSTALL = `(function () {
       cardParts.app.title = '';
       cardParts.app.removeAttribute('aria-label');
     }
+    function syncCardSurfaceTone() {
+      try {
+        var bg = window.getComputedStyle && window.getComputedStyle(card).backgroundColor;
+        var m = bg && /rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/.exec(bg);
+        if (m) {
+          var lum = (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255;
+          card.setAttribute('data-agm-light', lum > 0.55 ? '1' : '0');
+        }
+      } catch (_) {}
+    }
+    syncCardSurfaceTone();
     cardParts.title.textContent = values.title;
     cardParts.title.title = values.title;
     cardParts.chip.textContent = stale ? 'Stale' : values.sourceLabel;
-    var chipTone = stale ? '#d29922' : values.sourceLabel === 'Measured' ? '#34c785' : values.sourceLabel === 'Estimated' ? '#e5ae42' : values.sourceLabel === 'Auth' ? '#ee5d72' : null;
-    cardParts.chip.style.color = chipTone || 'var(--muted-foreground,#9aa3b5)';
-    cardParts.chip.style.borderColor = chipTone ? 'color-mix(in srgb,' + chipTone + ' 45%,transparent)' : 'var(--border,rgba(128,128,128,0.25))';
+    var toneKey = stale ? 'stale' : values.sourceLabel === 'Measured' ? 'measured' : values.sourceLabel === 'Estimated' ? 'estimated' : values.sourceLabel === 'Auth' ? 'auth' : '';
+    if (toneKey) cardParts.chip.setAttribute('data-agm-tone', toneKey);
+    else cardParts.chip.removeAttribute('data-agm-tone');
 
     cardParts.percent.textContent = values.percentText;
     cardParts.percent.style.color = values.color === 'currentColor' ? 'var(--foreground,currentColor)' : values.color;

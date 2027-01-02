@@ -36,10 +36,17 @@ let companionActive = false;
 let companionInFlight = false;
 let companionMisses = 0;
 let companionIntervalMs = 0;
+let companionGeneration = 0;
+let companionRequest: http.ClientRequest | null = null;
 
 /** Release the companion fallback after 2 consecutive missed/unmatched polls so stale snapshots never freeze the IDE. */
 export function shouldReleaseCompanionBridge(consecutiveMisses: number): boolean {
   return consecutiveMisses >= 2;
+}
+
+/** Reject in-flight poll completions from an earlier stopped bridge generation. */
+export function isCurrentCompanionGeneration(captured: number, current: number): boolean {
+  return captured === current;
 }
 
 const quotaState = new Map<string, boolean>();
@@ -109,11 +116,14 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
       }
       monitor?.updatePreferences();
-      if (companionTimer && store && Math.max(1000, store.config.pollIntervalMs) !== companionIntervalMs) {
-        const wasActive = companionActive;
-        stopCompanionBridge();
-        companionActive = wasActive;
-        startCompanionBridge();
+      if (companionTimer && store) {
+        const nextInterval = Math.max(1000, store.config.pollIntervalMs);
+        if (nextInterval !== companionIntervalMs) {
+          clearInterval(companionTimer);
+          companionIntervalMs = nextInterval;
+          companionTimer = setInterval(() => void pollCompanion(), nextInterval);
+          companionTimer.unref?.();
+        }
       }
       if (panel) {
         panel.update(latestSnapshot ?? monitor!.getSnapshot());
@@ -202,10 +212,19 @@ function startCompanionBridge(): void {
 }
 
 function stopCompanionBridge(): void {
+  companionGeneration += 1;
   companionActive = false;
   companionMisses = 0;
   companionInFlight = false;
   companionIntervalMs = 0;
+  if (companionRequest) {
+    try {
+      companionRequest.destroy();
+    } catch {
+      // Ignore already-closed socket.
+    }
+    companionRequest = null;
+  }
   if (!companionTimer) return;
   clearInterval(companionTimer);
   companionTimer = undefined;
@@ -226,12 +245,18 @@ function handleCompanionMiss(): void {
 
 function pollCompanion(): Promise<void> {
   if (companionInFlight) return Promise.resolve();
+  const generation = companionGeneration;
   companionInFlight = true;
   return new Promise((resolve) => {
     let settled = false;
     const finish = (missed: boolean) => {
       if (settled) return;
       settled = true;
+      if (companionRequest === req) companionRequest = null;
+      if (!isCurrentCompanionGeneration(generation, companionGeneration)) {
+        resolve();
+        return;
+      }
       companionInFlight = false;
       if (missed) handleCompanionMiss();
       resolve();
@@ -240,6 +265,10 @@ function pollCompanion(): Promise<void> {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => {
+        if (!isCurrentCompanionGeneration(generation, companionGeneration)) {
+          finish(false);
+          return;
+        }
         try {
           if (res.statusCode !== 200 || !store) {
             finish(true);
@@ -264,6 +293,7 @@ function pollCompanion(): Promise<void> {
         }
       });
     });
+    companionRequest = req;
     req.on('error', () => finish(true));
     req.on('timeout', () => {
       req.destroy();
