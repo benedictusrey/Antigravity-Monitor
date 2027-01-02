@@ -593,3 +593,10 @@ test('mcp-app-bridge checks manual agm-theme override before calling applyDocume
   assert.ok(overrideIdx > 0 && applyIdx > overrideIdx, 'agm-theme override must be checked before applyDocumentTheme');
   assert.match(dashSrc, /documentElement\.style\.colorScheme/);
 });
+
+test('install-windows.ps1 starts companion detached without -Wait hang and verifies /api/health', () => {
+  const ps1 = fs.readFileSync(path.join(root, 'tools', 'install-windows.ps1'), 'utf8');
+  assert.doesNotMatch(ps1, /Start-Process\s+-FilePath\s+\$launcherExe\s+-ArgumentList\s+'--companion'\s+-Wait/i);
+  assert.match(ps1, /Start-ScheduledTask\s+-TaskName\s+\$taskName/);
+  assert.match(ps1, /127\.0\.0\.1:4599\/api\/health/);
+});

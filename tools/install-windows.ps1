@@ -330,9 +330,29 @@ foreach ($editor in $installers) {
     & $editor.Cli --install-extension $VsixPath --force
     if ($LASTEXITCODE -ne 0) { $failures += $editor.Name }
 }
-$companionStart = Start-Process -FilePath $launcherExe -ArgumentList '--companion' -Wait -PassThru
-if ($companionStart.ExitCode -ne 0) { throw 'Background companion failed to start. See companion-error.log under LocalAppData\Antigravity Monitor.' }
-Write-Output 'White Antigravity: companion installed, started, and enabled at sign-in.'
+$expectedBuild = $manifest.monitorBuild
+if ($taskRegistered) {
+    try {
+        Start-ScheduledTask -TaskName $taskName
+    } catch {
+        Start-Process -FilePath $launcherExe -ArgumentList '--companion' -WorkingDirectory $appRoot | Out-Null
+    }
+} else {
+    Start-Process -FilePath $launcherExe -ArgumentList '--companion' -WorkingDirectory $appRoot | Out-Null
+}
+$companionReady = $false
+for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    Start-Sleep -Milliseconds 500
+    try {
+        $health = Invoke-RestMethod -Uri 'http://127.0.0.1:4599/api/health' -TimeoutSec 2
+        if ($health -and $health.service -eq 'antigravity-monitor' -and $health.version -eq $manifest.version -and (-not $expectedBuild -or $health.build -eq $expectedBuild)) {
+            $companionReady = $true
+            break
+        }
+    } catch {}
+}
+if (-not $companionReady) { throw 'Background companion failed to start. See companion-error.log under LocalAppData\Antigravity Monitor.' }
+Write-Output 'Antigravity Monitor: companion installed, started, and enabled at sign-in.'
 Write-Output ('Runtime: ' + $appRoot)
 Write-Output ('Startup: ' + $shortcutPath)
 if ($taskRegistered) { Write-Output ('Logon task: ' + $taskName + ' (auto-start at sign-in with crash restart)') }
