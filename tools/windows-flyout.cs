@@ -23,7 +23,7 @@ internal sealed class FlyoutPalette
 
     public static readonly FlyoutPalette Dark = new FlyoutPalette
     {
-        Ground = Color.FromArgb(11, 13, 18),
+        Ground = Color.FromArgb(10, 12, 17),
         Surface = Color.FromArgb(18, 22, 32),
         SurfaceAlt = Color.FromArgb(14, 17, 25),
         Hover = Color.FromArgb(30, 36, 50),
@@ -45,7 +45,7 @@ internal sealed class FlyoutPalette
 
     public static readonly FlyoutPalette Light = new FlyoutPalette
     {
-        Ground = Color.FromArgb(238, 242, 247),
+        Ground = Color.FromArgb(241, 244, 249),
         Surface = Color.FromArgb(255, 255, 255),
         SurfaceAlt = Color.FromArgb(243, 246, 251),
         Hover = Color.FromArgb(230, 236, 246),
@@ -94,6 +94,8 @@ internal sealed class FlyoutModel
     public double? Percent = null;
     public long? Used = null;
     public long? Capacity = null;
+    public long? RawCapacity = null;
+    public bool CompactionCapped = false;
     public long? Remaining = null;
     public int? EstimatedTurnsLeft = null;
     public int WarningThreshold = 80;
@@ -409,7 +411,9 @@ internal sealed class TrayFlyoutForm : Form
         }
         if (_model.EstimatedTurnsLeft.HasValue)
         {
-            parts.Add("~" + _model.EstimatedTurnsLeft.Value + (_model.EstimatedTurnsLeft.Value == 1 ? " turn left" : " turns left"));
+            parts.Add(_model.EstimatedTurnsLeft.Value >= 999
+                ? "~999+ turns left"
+                : "~" + _model.EstimatedTurnsLeft.Value + (_model.EstimatedTurnsLeft.Value == 1 ? " turn left" : " turns left"));
         }
         if (!string.IsNullOrEmpty(_model.ModelName)) parts.Add(_model.ModelName);
         if (parts.Count == 0) return;
@@ -505,7 +509,7 @@ internal sealed class TrayFlyoutForm : Form
         {
             try { g.DrawIcon(_brandIcon, new Rectangle(S(14), S(15), S(22), S(22))); } catch { }
         }
-        DrawText(g, "Antigravity Monitor", _fTitle, p.Text, new Rectangle(S(44), S(9), S(142), S(19)), StringAlignment.Near);
+        DrawText(g, "Antigravity Monitor", _fTitle, p.Text, new Rectangle(S(44), S(9), S(152), S(19)), StringAlignment.Near);
 
         string emailText = !string.IsNullOrEmpty(_model.AccountEmail)
             ? ((_emailRevealed.HasValue ? _emailRevealed.Value : !_model.MaskDefault) ? _model.AccountEmail : _model.MaskedEmail)
@@ -541,7 +545,7 @@ internal sealed class TrayFlyoutForm : Form
         // 2. Context Window Card
         int ctxH = S(162);
         Rectangle rcCtx = new Rectangle(pad, y, cardW, ctxH);
-        DrawCard(g, rcCtx, p);
+        DrawCard(g, rcCtx, p, true);
         DrawText(g, "Context window", _fSection, p.Text, new Rectangle(rcCtx.X + S(12), rcCtx.Y + S(10), S(120), S(18)), StringAlignment.Near);
         DrawText(g, _model.Title, _fSmall, p.Muted, new Rectangle(rcCtx.X + S(132), rcCtx.Y + S(11), cardW - S(144), S(16)), StringAlignment.Far);
 
@@ -552,11 +556,13 @@ internal sealed class TrayFlyoutForm : Form
         DrawText(g, pctText, _fHero, bandColor, new Rectangle(rcCtx.X + S(10), rcCtx.Y + S(31), S(124), S(36)), StringAlignment.Near);
 
         string volText = _model.Used.HasValue
-            ? FormatTokens(_model.Used.Value) + (_model.Capacity.HasValue ? " / " + FormatTokens(_model.Capacity.Value) : " tok")
+            ? FormatTokens(_model.Used.Value) + (_model.Capacity.HasValue
+                ? " / " + FormatTokens(_model.Capacity.Value) + (_model.CompactionCapped ? " cap" : "")
+                : " tok")
             : (_model.Status == "unauthorized"
                 ? (_model.Relaunching ? "Relaunching Antigravity…" : "Click Relaunch Antigravity below")
                 : "Waiting for reading");
-        DrawText(g, volText, _fMono, p.Muted, new Rectangle(rcCtx.X + S(130), rcCtx.Y + S(44), cardW - S(210), S(20)), StringAlignment.Near);
+        DrawText(g, volText, _fMono, p.Muted, new Rectangle(rcCtx.X + S(128), rcCtx.Y + S(44), cardW - S(208), S(20)), StringAlignment.Near);
 
         if (!string.IsNullOrEmpty(_model.Source))
         {
@@ -572,11 +578,13 @@ internal sealed class TrayFlyoutForm : Form
             : _model.Percent.Value >= _model.WarningThreshold ? p.Warn : p.Accent;
         DrawProgressBar(g, rcBar, _model.Percent ?? 0, fillColor, p, _model.WarningThreshold);
 
+        string turnsSuffix = _model.EstimatedTurnsLeft.HasValue
+            ? (_model.EstimatedTurnsLeft.Value >= 999
+                ? " \u00B7 ~999+ turns"
+                : " \u00B7 ~" + _model.EstimatedTurnsLeft.Value + (_model.EstimatedTurnsLeft.Value == 1 ? " turn" : " turns"))
+            : "";
         string remText = _model.Remaining.HasValue
-            ? FormatTokens(_model.Remaining.Value) + " left" +
-              (_model.EstimatedTurnsLeft.HasValue
-                  ? " \u00B7 ~" + _model.EstimatedTurnsLeft.Value + (_model.EstimatedTurnsLeft.Value == 1 ? " turn" : " turns")
-                  : "")
+            ? FormatTokens(_model.Remaining.Value) + " left" + turnsSuffix
             : "Capacity unknown";
         long turnPrompt = _model.Input + _model.CacheRead + _model.CacheCreate;
         string turnCache = turnPrompt > 0 ? "Cache " + FormatRatio(_model.CacheRead, turnPrompt) : "";
@@ -662,6 +670,11 @@ internal sealed class TrayFlyoutForm : Form
         bool relaunching = needsAuth && _model.Relaunching;
         int primaryW = S(needsAuth ? 132 : 114);
         _rcOpenAg = new Rectangle(pad, footY - S(2), primaryW, S(22));
+        if (_hoveredId == "openAg" && !relaunching)
+        {
+            using (GraphicsPath hp = RoundedRect(new Rectangle(_rcOpenAg.X - S(4), _rcOpenAg.Y, _rcOpenAg.Width + S(4), _rcOpenAg.Height), S(5)))
+            using (var hb = new SolidBrush(p.Hover)) g.FillPath(hb, hp);
+        }
         string footLabel = relaunching ? "Relaunching…" : (needsAuth ? "Relaunch Antigravity" : "Antigravity Panel");
         Color footColor = relaunching ? p.Muted : (_hoveredId == "openAg" ? p.Text : (needsAuth ? p.Warn : p.Accent));
         DrawText(g, footLabel, _fBold, footColor, _rcOpenAg, StringAlignment.Near);
@@ -671,6 +684,11 @@ internal sealed class TrayFlyoutForm : Form
 
         int secW = S(needsAuth ? 86 : 64);
         _rcSecondary = new Rectangle(sepX + S(12), footY - S(2), secW, S(22));
+        if (_hoveredId == "secondary")
+        {
+            using (GraphicsPath hp = RoundedRect(new Rectangle(_rcSecondary.X - S(4), _rcSecondary.Y, _rcSecondary.Width + S(4), _rcSecondary.Height), S(5)))
+            using (var hb = new SolidBrush(p.Hover)) g.FillPath(hb, hp);
+        }
         string secLabel = needsAuth ? "Relaunch IDE" : (_copied ? "Copied!" : "Copy");
         Color secColor = _copied ? p.Ok : (_hoveredId == "secondary" ? p.Text : (needsAuth ? p.Accent : p.Muted));
         DrawText(g, secLabel, _fBold, secColor, _rcSecondary, StringAlignment.Near);
@@ -682,12 +700,27 @@ internal sealed class TrayFlyoutForm : Form
         using (var pen = new Pen(p.Border)) g.DrawRectangle(pen, 0, 0, W - 1, H - 1);
     }
 
-    private void DrawCard(Graphics g, Rectangle rect, FlyoutPalette p)
+    private void DrawCard(Graphics g, Rectangle rect, FlyoutPalette p, bool heroGlow = false)
     {
-        int r = S(8);
+        int r = S(9);
         using (GraphicsPath path = RoundedRect(rect, r))
         {
             using (var fill = new SolidBrush(p.Surface)) g.FillPath(fill, path);
+            if (heroGlow && rect.Height > 4)
+            {
+                GraphicsState saved = g.Save();
+                g.SetClip(path);
+                Rectangle glowRect = new Rectangle(rect.X, rect.Y, rect.Width, Math.Max(S(36), rect.Height / 2));
+                using (var gb = new LinearGradientBrush(
+                    glowRect,
+                    Color.FromArgb(_darkTheme ? 16 : 10, p.Accent),
+                    Color.FromArgb(0, p.Accent),
+                    LinearGradientMode.Vertical))
+                {
+                    g.FillRectangle(gb, glowRect);
+                }
+                g.Restore(saved);
+            }
             using (var pen = new Pen(p.Border)) g.DrawPath(pen, path);
         }
         using (var spec = new Pen(p.Specular))
@@ -700,21 +733,26 @@ internal sealed class TrayFlyoutForm : Form
     {
         long total = _model.Input + _model.CacheRead + _model.CacheCreate + _model.Output;
         using (GraphicsPath track = RoundedRect(rect, S(2)))
-        using (var tb = new SolidBrush(p.Track)) g.FillPath(tb, track);
-        if (total <= 0) return;
-
-        long[] vals = { _model.Input, _model.CacheRead, _model.CacheCreate, _model.Output };
-        Color[] cols = { p.SegInput, p.SegCache, p.SegCreate, p.SegOutput };
-        int x = rect.X;
-        int right = rect.Right;
-        for (int i = 0; i < vals.Length; i++)
         {
-            if (vals[i] <= 0 || x >= right) continue;
-            int w = (int)Math.Round(rect.Width * (vals[i] / (double)total));
-            if (w < 2) w = 2;
-            if (x + w > right) w = right - x;
-            using (var b = new SolidBrush(cols[i])) g.FillRectangle(b, x, rect.Y, w, rect.Height);
-            x += w + 1;
+            using (var tb = new SolidBrush(p.Track)) g.FillPath(tb, track);
+            if (total <= 0) return;
+
+            GraphicsState saved = g.Save();
+            g.SetClip(track);
+            long[] vals = { _model.Input, _model.CacheRead, _model.CacheCreate, _model.Output };
+            Color[] cols = { p.SegInput, p.SegCache, p.SegCreate, p.SegOutput };
+            int x = rect.X;
+            int right = rect.Right;
+            for (int i = 0; i < vals.Length; i++)
+            {
+                if (vals[i] <= 0 || x >= right) continue;
+                int w = (int)Math.Round(rect.Width * (vals[i] / (double)total));
+                if (w < 2) w = 2;
+                if (x + w > right) w = right - x;
+                using (var b = new SolidBrush(cols[i])) g.FillRectangle(b, x, rect.Y, w, rect.Height);
+                x += w + 1;
+            }
+            g.Restore(saved);
         }
     }
 
@@ -881,6 +919,8 @@ internal sealed class TrayFlyoutForm : Form
                 m.Percent = Num(usage, "percent");
                 m.Used = Int64(usage, "used");
                 m.Capacity = Int64(usage, "capacity");
+                m.RawCapacity = Int64(usage, "rawCapacity");
+                m.CompactionCapped = Bool(usage, "compactionCapped") == true;
                 m.Remaining = Int64(usage, "remaining");
                 long? turns = Int64(usage, "estimatedTurnsLeft");
                 m.EstimatedTurnsLeft = turns.HasValue ? (int?)Math.Max(0, Math.Min(999, turns.Value)) : null;

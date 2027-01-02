@@ -13,7 +13,9 @@ Antigravity Monitor v1.4.0 has a shared observer core and three presentation hos
 
 ## Context and selection
 
-Context counts fresh input, cache reads, cache writes, and output. Cached input still occupies the context window. Output already includes thinking and is not counted twice. Capacity comes from the model catalogue; an unknown capacity stays unknown.
+Context counts fresh input, cache reads, cache writes, and output. Cached input still occupies the context window. Output already includes thinking and is not counted twice. Raw model capacity comes from the model catalogue (`GetAvailableModels`); `effectiveContextLimit()` applies Antigravity's default `512,000`-token pre-compaction ceiling (configurable via `compactionLimitTokens`, `0` to disable) without inflating smaller native windows (`250k`, `131k`, `65k`), exposing both `capacity` and `rawCapacity` + `compactionCapped` across all surfaces. An unknown capacity stays unknown.
+
+The inline composer card's **Dashboard** action opens/focuses **Antigravity Monitor** strictly inside the active session's right-hand auxiliary side panel (never jumping to the left-sidebar global plugin item). Clicking the Windows tray icon dispatches `openNewSessionWithMonitor` to open a clean new conversation alongside a standby Monitor side panel.
 
 Provider readings are labelled Measured. A local estimate during an unfinished response is labelled Estimated. Compression needs two measured readings; a shrinking step count is treated as a rewind rather than compression.
 

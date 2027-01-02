@@ -44,7 +44,7 @@ Do not run a second companion alongside the installed instance. Stop the install
 
 ## Read the monitor
 
-The small composer snippet opens the detail card. The card shows the visible conversation, measured or estimated context, the model, both quota windows, reset countdowns, and freshness. **New thread** means there is no response context to measure yet. **Waiting** means the current selection has not been measured; it does not mean zero usage.
+The small composer snippet opens the Optical Glass detail card. The card shows the visible conversation, measured or estimated context against Antigravity's `512k` pre-compaction ceiling (with raw `1M` model capacity surfaced transparently and configurable via **Settings → Compaction ceiling**), estimated turns remaining, the model, both quota windows, reset countdowns, and freshness. Clicking **Dashboard ↗** opens **Antigravity Monitor** right inside your active session's right-hand side panel rather than jumping away to the standalone plugin view. **New thread** means there is no response context to measure yet. **Waiting** means the current selection has not been measured; it does not mean zero usage.
 
 The model that produced a measured response stays attached to its token count. If you select another model for the next response, the badge chooses that model's quota group separately.
 
@@ -73,9 +73,9 @@ Native editor settings apply to that editor's status bar. They are separate from
 - **Overview:** context gauge, token composition breakdown (including cache hit percentage), quota pools, connected apps and running threads, growth chart, and locally observed usage.
 - **Threads:** parent conversations and nested child subagents with instant search, running/top-level filters, and one-click pinning or auto-following.
 - **Models:** auto-discovered backend models grouped by quota pool with context capacities and live reset countdowns.
-- **Settings:** display preferences, thresholds, response limits, snippet customization, backend selection, and local diagnostics.
+- **Settings:** display preferences, warning threshold, pre-compaction context ceiling (`compactionLimitTokens`, default `512,000`; set `0` for raw model capacity), response limits, snippet customization, backend selection, and local diagnostics.
 
-Use arrow keys (or number keys `1`–`4`) to move between tabs and `r` to refresh readings. The inline card closes with Escape or an outside click. Refresh requests fresh readings; context changes only when the conversation changes.
+Use arrow keys (or number keys `1`–`4`) to move between tabs, `/` to jump directly into thread search, `T` to toggle theme, and `R` to refresh readings. The inline card closes with Escape or an outside click. On Windows, clicking the tray icon opens a new Antigravity session with **Antigravity Monitor** standby in its right-hand side panel, while right-clicking also offers **Open Antigravity (Active Thread)** and **Open Monitor Dashboard**.
 
 ## Storage and startup
 

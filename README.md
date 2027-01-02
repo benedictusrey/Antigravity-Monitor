@@ -57,7 +57,7 @@ The Windows EXE launchers embed the project logo and call the commands beside th
 
 | Feature | What it tells you |
 |---|---|
-| **Context & speed** | Used, remaining, capacity tokens, 1-decimal last-turn & session cache hit ratio, and measured output `tok/s` rate (inclusive of thinking decode). |
+| **Context & speed** | Used, remaining, effective pre-compaction ceiling (`512k` default, transparent against `1M` raw model windows, configurable via `compactionLimitTokens`), estimated turns remaining, 1-decimal cache hit ratio, and measured output `tok/s`. |
 | **Conversation awareness** | The visible thread, a new thread, or an unidentified selection. Delayed data from another thread is rejected. |
 | **Live quotas** | Separate 5-hour and weekly limits for Gemini, Gemini Argon, and Claude/GPT quota pools, with reset countdowns and freshness. |
 | **Multiple apps & accounts** | Each discovered app keeps its own conversation; inline cards show the active Antigravity account email (click to mask/unmask). |
@@ -71,7 +71,7 @@ Healthy quota requests run every five seconds, independently of transcript reads
 
 ![Actual Antigravity Monitor native Windows 11 tray flyout](assets/banners/antigravity-monitor-flyout.jpg)
 
-On Windows, **Open Monitor Dashboard** in the system tray toggles a native Win32 / GDI+ flyout pinned above the bottom-right corner of the taskbar — no Edge process, no WebView2 overhead, no taskbar icon, and zero idle polling when hidden. Press `T` to switch between Obsidian Dark and Alabaster Light, `R` to refresh, `Esc` to hide, click your account email to mask or reveal it, or click **Open in Antigravity Panel** to jump straight into your foreground Antigravity session.
+On Windows, left-clicking the system tray icon opens a fresh Antigravity session with **Antigravity Monitor** standby in its right-hand side panel, while **Open Monitor Dashboard** toggles a native Win32 / GDI+ flyout pinned above the bottom-right corner of the taskbar — no Edge process, no WebView2 overhead, no taskbar icon, and zero idle polling when hidden. Press `T` to switch between Obsidian Dark and Alabaster Light, `R` to refresh, `Esc` to hide, click your account email to mask or reveal it, or click **Antigravity Panel** to open the dashboard directly in your active session's side panel.
 
 ## Choose your snippet
 
